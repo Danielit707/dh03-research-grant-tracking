@@ -52,8 +52,20 @@ The UI uses synthetic institutional identities. CR-03 partner routes use the par
 4. Verify the boundary by trying an unshared document ID and `GET /proposals/{proposal_id}/document-verification` with the partner token. The unshared download returns 404; the internal verification-note route rejects the partner identity. A second account at the same institution can use a new institution-scoped grant, while a different institution cannot.
 5. Revoke the grant with `DELETE /shares/{grant_id}` as an authorized institutional user. Subsequent partner listing omits the document and its download returns 404.
 
+## Walkthrough: E3 award activation and project deliverable sharing
+
+Use the interactive API at <http://127.0.0.1:8000/docs> (or the browser UI for the E3 proposal and review steps). Start with a fresh seed database for a repeatable walkthrough:
+
+1. As PI Alice (`demo-pi-alice`), create a proposal from an open opportunity, upload every required PDF, and submit it.
+2. As the Research Office Coordinator (`demo-coordinator`), assign the proposal to yourself and mark verification `COMPLETE`. The proposal must contain all required documents.
+3. As that assigned coordinator, call `POST /projects/activate` with `{"proposal_id":"<proposal id>"}`. Activation is rejected unless the proposal is verified and the caller is its assigned coordinator.
+4. As the proposal owner PI Alice, call `GET /projects`, then `POST /projects/{project_id}/deliverables` with a proposal document ID, a deliverable title, and an optional ISO `due_date` (for example `2030-06-30`). The document must belong to that project's awarded proposal.
+5. As PI Alice, share that document using `POST /documents/{document_id}/shares` and `{"partner_institution_id":"demo-institution-north"}`. As the external partner, call `GET /partner/documents` with `Authorization: Bearer demo-partner-north`; the response includes the shared project/deliverable title and due date but omits the proposal ID and internal review data. Download the file, then revoke its grant as PI Alice and confirm it disappears from the partner list.
+
+The complete automated scenario is `python -m pytest -q tests/test_partner_sharing.py`; the full regression suite is `python -m pytest -q`.
+
 The focused automated walkthrough is `python -m pytest -q tests/test_partner_sharing.py`. It creates disposable synthetic data and proves positive sharing, internal-note/unshared/cross-institution denial, revocation, and E3/schema migration regression without using the demo database.
 
 ## Scope and current limits
 
-CR-03 currently shares uploaded proposal documents as deliverables. The application does not yet contain a funded-project entity or project-specific deliverable model, so it does not expose project data to partners. See [CR-03 impact analysis](docs/impact-analysis.md), [architecture traceability](docs/architecture/traceability.md), [partner-sharing design](docs/architecture/adr/AD-08-scoped-partner-document-sharing.md), and [known limitations](docs/evidence/known-limitations.md).
+Funded projects and project-specific deliverable metadata are implemented. Deliverable PDF bytes reuse the proposal's immutable, privately stored PDF; a separate project-file upload and project workspace UI are still pending. Partner access remains limited to explicitly shared documents and safe project/deliverable metadata. See [CR-03 impact analysis](docs/impact-analysis.md), [architecture traceability](docs/architecture/traceability.md), [partner-sharing design](docs/architecture/adr/AD-08-scoped-partner-document-sharing.md), and [known limitations](docs/evidence/known-limitations.md).

@@ -67,8 +67,14 @@ class PartnerSharingService:
         now = _now()
         with self.database.transaction() as connection:
             rows = connection.execute("""SELECT g.id AS grant_id, d.id AS document_id,
-                d.original_filename AS filename, d.content_type, d.size_bytes, d.content_sha256, g.granted_at
+                d.original_filename AS filename, d.content_type, d.size_bytes, d.content_sha256, g.granted_at,
+                CASE WHEN f.id IS NOT NULL THEN pd.id END AS deliverable_id,
+                CASE WHEN f.id IS NOT NULL THEN pd.title END AS deliverable_title,
+                CASE WHEN f.id IS NOT NULL THEN pd.due_date END AS deliverable_due_date,
+                f.id AS project_id, f.title AS project_title
                 FROM document_share_grants g JOIN proposal_documents d ON d.id=g.document_id
+                LEFT JOIN project_deliverables pd ON pd.document_id=d.id
+                LEFT JOIN funded_projects f ON f.id=pd.project_id AND f.status='ACTIVE'
                 JOIN partner_accounts p ON p.id=? AND p.active=1
                 JOIN institutions i ON i.id=p.institution_id AND i.active=1
                 WHERE g.revoked_at IS NULL AND (

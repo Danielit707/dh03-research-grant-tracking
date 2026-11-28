@@ -14,6 +14,7 @@ from .domain import DomainError
 from .identity import Principal, authenticate
 from .partner_identity import PartnerPrincipal, authenticate_partner
 from .partner_sharing import PartnerSharingService
+from .project_service import ProjectService
 from .service import ProposalService
 
 DEMO_TOKEN_SUBJECTS = {
@@ -103,6 +104,16 @@ class ShareDocumentInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     partner_institution_id: str = Field(min_length=1)
 
+class ActivateProjectInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    proposal_id: str = Field(min_length=1)
+
+class ProjectDeliverableInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    document_id: str = Field(min_length=1)
+    title: str = Field(min_length=1, max_length=200)
+    due_date: date | None = None
+
 
 def create_app(database_path: str | Path | None = None,
                token_subjects: dict[str, str] | None = None,
@@ -114,6 +125,7 @@ def create_app(database_path: str | Path | None = None,
     document_store = LocalDocumentStore(upload_root)
     service = ProposalService(database, document_store)
     sharing_service = PartnerSharingService(database, document_store)
+    project_service = ProjectService(database)
     identity_tokens = token_subjects if token_subjects is not None else DEMO_TOKEN_SUBJECTS
     partner_identity_tokens = partner_token_subjects if partner_token_subjects is not None else DEMO_PARTNER_TOKEN_SUBJECTS
 
@@ -219,6 +231,20 @@ def create_app(database_path: str | Path | None = None,
     @app.delete("/shares/{grant_id}")
     def revoke_document_share(grant_id: str, principal: Principal = Depends(current_principal)) -> dict:
         return sharing_service.revoke_share(principal, grant_id)
+
+    @app.post("/projects/activate", status_code=201)
+    def activate_project(request: ActivateProjectInput, principal: Principal = Depends(current_principal)) -> dict:
+        return project_service.activate(principal, request.proposal_id)
+
+    @app.get("/projects")
+    def list_projects(principal: Principal = Depends(current_principal)) -> list[dict]:
+        return project_service.list_projects(principal)
+
+    @app.post("/projects/{project_id}/deliverables", status_code=201)
+    def add_project_deliverable(project_id: str, request: ProjectDeliverableInput,
+                                principal: Principal = Depends(current_principal)) -> dict:
+        return project_service.add_deliverable(principal, project_id, request.document_id,
+                                               request.title, request.due_date)
 
     # External partner routes use a separate token map and never accept proposal IDs or internal notes.
     @app.get("/partner/documents")

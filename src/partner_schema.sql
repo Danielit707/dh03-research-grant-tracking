@@ -1,5 +1,27 @@
 -- CR-03 additive tables for partner institution access.
 PRAGMA foreign_keys = ON;
+-- Funded-project records are created only after E3 verification. Deliverable
+-- metadata is project-specific; immutable PDF bytes reuse the private document store.
+CREATE TABLE IF NOT EXISTS funded_projects (
+    id TEXT PRIMARY KEY,
+    proposal_id TEXT NOT NULL UNIQUE REFERENCES proposals(id),
+    title TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'CLOSED')),
+    activated_by TEXT NOT NULL REFERENCES users(id),
+    activated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS project_deliverables (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES funded_projects(id),
+    document_id TEXT NOT NULL REFERENCES proposal_documents(id),
+    title TEXT NOT NULL,
+    due_date TEXT,
+    created_by TEXT NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL,
+    UNIQUE(project_id, document_id)
+);
+CREATE INDEX IF NOT EXISTS idx_project_deliverables_project ON project_deliverables(project_id, created_at);
+
 CREATE TABLE IF NOT EXISTS institutions (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,

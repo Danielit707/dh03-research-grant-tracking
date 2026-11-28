@@ -288,3 +288,38 @@ def test_legacy_account_grants_migrate_without_widening_to_the_whole_institution
     )
     assert colleague_listing.status_code == 200
     assert colleague_listing.json() == []
+
+
+def test_verified_award_becomes_project_deliverable_shared_only_with_partner(client, auth):
+    proposal, documents = create_uploaded_proposal(client, auth)
+    submitted = client.post(f"/proposals/{proposal['id']}/submit", headers=auth(), json={"expected_version": 0})
+    assert submitted.status_code == 200, submitted.text
+    assigned = client.post(f"/proposals/{proposal['id']}/coordinator-assignment", headers=auth("demo-coordinator"))
+    assert assigned.status_code == 201, assigned.text
+    verified = client.put(f"/proposals/{proposal['id']}/document-verification",
+                          headers=auth("demo-coordinator"), json={"status": "COMPLETE", "notes": "Synthetic review complete"})
+    assert verified.status_code == 200, verified.text
+
+    activated = client.post("/projects/activate", headers=auth("demo-coordinator"), json={"proposal_id": proposal["id"]})
+    assert activated.status_code == 201, activated.text
+    project = activated.json()
+    assert project["status"] == "ACTIVE"
+    listed_projects = client.get("/projects", headers=auth())
+    assert any(row["project_id"] == project["project_id"] for row in listed_projects.json())
+
+    deliverable = client.post(f"/projects/{project['project_id']}/deliverables", headers=auth(), json={
+        "document_id": documents[0]["id"], "title": "Quarterly research report",
+        "due_date": (date.today() + timedelta(days=30)).isoformat(),
+    })
+    assert deliverable.status_code == 201, deliverable.text
+    grant = share_document(client, auth, documents[0]["id"])
+    partner_list = client.get("/partner/documents", headers=PARTNER_AUTH)
+    assert partner_list.status_code == 200
+    item = next(row for row in partner_list.json() if row["document_id"] == documents[0]["id"])
+    assert item["deliverable_id"] == deliverable.json()["deliverable_id"]
+    assert item["deliverable_title"] == "Quarterly research report"
+    assert item["project_id"] == project["project_id"]
+    assert "proposal_id" not in item
+    assert client.get(f"/partner/documents/{documents[0]['id']}/download", headers=PARTNER_AUTH).status_code == 200
+    assert client.delete(f"/shares/{grant['grant_id']}", headers=auth()).status_code == 200
+    assert client.get("/partner/documents", headers=PARTNER_AUTH).json() == []

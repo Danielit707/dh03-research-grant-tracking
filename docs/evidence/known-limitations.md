@@ -11,9 +11,9 @@
 
 ## Known limitations
 
-- CR-03 shares existing proposal documents as deliverables. The application does not yet implement funded-project records or project-specific deliverables; partner routes expose no project data.
+- Funded-project activation and project-specific deliverable metadata are implemented in SQLite and the API. Deliverable bytes currently reference an immutable PDF uploaded during the proposal workflow; independent project-file upload/versioning and a project workspace in the browser UI remain pending.
 - Partner identity and institution onboarding are synthetic demo fixtures. Production SSO, invitations, account lifecycle, and identity proofing are pending.
-- The browser UI supports E3 workflows but does not provide partner grant/revocation controls. CR-03 grants and revocations currently use the API.
+- The browser UI supports E3 workflows but does not yet display funded projects or provide project-deliverable and partner grant/revocation controls. Those CR-03 operations currently use the API.
 - SQLite and local filesystem storage are demonstration adapters. PostgreSQL/object storage deployment, encryption/key management, backups, recovery, retention, reconciliation, and production operations remain pending.
 - Uploads have basic PDF filename/header/end-marker checks and SHA-256 hashing; they do not parse PDFs or detect malware.
 - The outbox is persisted with submission state, but no email delivery worker or adapter is implemented.
