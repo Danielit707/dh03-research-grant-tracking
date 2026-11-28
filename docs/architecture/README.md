@@ -1,6 +1,6 @@
-# Evaluation 2 — Architecture and Design Review
+﻿# Architecture and Design
 
-This directory is the structured architecture-review package for DH-03. The source proposal is [`../Propuesta Entregable 2.pdf`](../Propuesta%20Entregable%202.pdf). Decisions and technical contracts in this package are proposed design, not evidence of implementation.
+This directory is the structured architecture package for DH-03. The source proposal is [`../Propuesta Entregable 2.pdf`](../Propuesta%20Entregable%202.pdf). Decisions and technical contracts in this package are proposed design, not evidence of implementation.
 
 ## Artifact map
 
@@ -24,3 +24,4 @@ This directory is the structured architecture-review package for DH-03. The sour
 - **NOT EXECUTED**: no test result is claimed.
 
 The root [README.md](../../README.md) is the submission manifest and top-level navigation.
+

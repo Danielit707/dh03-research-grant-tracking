@@ -1,0 +1,91 @@
+"""CR-03 partner sharing, revocation, listing and protected document delivery."""
+from datetime import datetime, timezone
+from pathlib import Path
+import sqlite3
+import uuid
+from .database import Database
+from .document_store import LocalDocumentStore
+from .domain import DomainError
+from .identity import Principal, require_role
+from .partner_identity import PartnerPrincipal
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+class PartnerSharingService:
+    def __init__(self, database: Database, document_store: LocalDocumentStore):
+        self.database = database
+        self.document_store = document_store
+
+    def share_document(self, principal: Principal, document_id: str, partner_account_id: str) -> dict:
+        require_role(principal, "PI", "RESEARCH_OFFICE_COORDINATOR")
+        now = _now()
+        with self.database.transaction() as connection:
+            document = connection.execute("SELECT id, proposal_id FROM proposal_documents WHERE id = ?", (document_id,)).fetchone()
+            if document is None:
+                raise DomainError("document_not_found", "Document was not found", 404)
+            membership = connection.execute("SELECT relationship FROM proposal_memberships WHERE proposal_id = ? AND user_id = ?", (document["proposal_id"], principal.id)).fetchone()
+            if membership is None or membership["relationship"] not in {"OWNER_PI", "ASSIGNED_COORDINATOR"}:
+                raise DomainError("forbidden", "The user is not authorized for this proposal", 403)
+            partner = connection.execute("""SELECT p.id FROM partner_accounts p JOIN institutions i ON i.id=p.institution_id
+                WHERE p.id=? AND p.active=1 AND i.active=1""", (partner_account_id,)).fetchone()
+            if partner is None:
+                raise DomainError("partner_not_found", "Active partner account was not found", 404)
+            existing = connection.execute("SELECT id FROM document_share_grants WHERE document_id=? AND partner_account_id=? AND revoked_at IS NULL", (document_id, partner_account_id)).fetchone()
+            if existing:
+                raise DomainError("share_already_active", "This document is already shared with the partner", 409)
+            grant_id = str(uuid.uuid4())
+            connection.execute("""INSERT INTO document_share_grants
+                (id, document_id, proposal_id, partner_account_id, granted_by, granted_at)
+                VALUES (?, ?, ?, ?, ?, ?)""", (grant_id, document_id, document["proposal_id"], partner_account_id, principal.id, now))
+            return {"grant_id": grant_id, "document_id": document_id, "partner_account_id": partner_account_id, "granted_at": now}
+
+    def revoke_share(self, principal: Principal, grant_id: str) -> dict:
+        require_role(principal, "PI", "RESEARCH_OFFICE_COORDINATOR")
+        now = _now()
+        with self.database.transaction() as connection:
+            grant = connection.execute("SELECT id, proposal_id FROM document_share_grants WHERE id=? AND revoked_at IS NULL", (grant_id,)).fetchone()
+            if grant is None:
+                raise DomainError("active_share_not_found", "Active share was not found", 404)
+            membership = connection.execute("SELECT relationship FROM proposal_memberships WHERE proposal_id=? AND user_id=?", (grant["proposal_id"], principal.id)).fetchone()
+            if membership is None or membership["relationship"] not in {"OWNER_PI", "ASSIGNED_COORDINATOR"}:
+                raise DomainError("forbidden", "The user is not authorized for this proposal", 403)
+            connection.execute("UPDATE document_share_grants SET revoked_by=?, revoked_at=? WHERE id=?", (principal.id, now, grant_id))
+            return {"grant_id": grant_id, "revoked": True, "revoked_at": now}
+
+    def list_partner_documents(self, partner: PartnerPrincipal) -> list[dict]:
+        now = _now()
+        with self.database.transaction() as connection:
+            rows = connection.execute("""SELECT g.id AS grant_id, d.id AS document_id,
+                d.original_filename AS filename, d.content_type, d.size_bytes, d.content_sha256, g.granted_at
+                FROM document_share_grants g JOIN proposal_documents d ON d.id=g.document_id
+                JOIN partner_accounts p ON p.id=g.partner_account_id AND p.active=1
+                JOIN institutions i ON i.id=p.institution_id AND i.active=1
+                WHERE g.partner_account_id=? AND g.revoked_at IS NULL ORDER BY g.granted_at DESC""", (partner.id,)).fetchall()
+            result = [dict(row) for row in rows]
+            for item in result:
+                connection.execute("""INSERT INTO partner_access_events
+                    (id, partner_account_id, document_id, grant_id, event_type, outcome, occurred_at)
+                    VALUES (?, ?, ?, ?, 'document.listed', 'SUCCESS', ?)""", (str(uuid.uuid4()), partner.id, item["document_id"], item["grant_id"], now))
+            return result
+
+    def get_partner_download(self, partner: PartnerPrincipal, document_id: str) -> tuple[Path, str]:
+        now = _now()
+        with self.database.transaction() as connection:
+            row = connection.execute("""SELECT g.id AS grant_id, d.storage_key, d.original_filename
+                FROM document_share_grants g JOIN proposal_documents d ON d.id=g.document_id
+                JOIN partner_accounts p ON p.id=g.partner_account_id AND p.active=1
+                JOIN institutions i ON i.id=p.institution_id AND i.active=1
+                WHERE g.partner_account_id=? AND d.id=? AND g.revoked_at IS NULL""", (partner.id, document_id)).fetchone()
+            if row is None:
+                connection.execute("""INSERT INTO partner_access_events
+                    (id, partner_account_id, document_id, event_type, outcome, occurred_at)
+                    VALUES (?, ?, ?, 'document.denied', 'DENIED', ?)""", (str(uuid.uuid4()), partner.id, document_id, now))
+                raise DomainError("document_not_shared", "Document is unavailable to this partner", 404)
+            path = self.document_store.object_path(row["storage_key"])
+            if not path.is_file():
+                raise DomainError("document_unavailable", "Stored document is unavailable", 404)
+            connection.execute("""INSERT INTO partner_access_events
+                (id, partner_account_id, document_id, grant_id, event_type, outcome, occurred_at)
+                VALUES (?, ?, ?, ?, 'document.downloaded', 'SUCCESS', ?)""", (str(uuid.uuid4()), partner.id, document_id, row["grant_id"], now))
+            return path, row["original_filename"]

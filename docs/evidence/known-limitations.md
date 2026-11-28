@@ -19,3 +19,7 @@
 - A draft cannot be assigned; only a proposal sent to the office review queue is assignable. The implemented flow is `DRAFT` → office `SUBMITTED`, then coordinator `CHANGES_REQUIRED` returns the same proposal to `DRAFT` for resubmission. Financial review, academic-unit review, institutional authorization, sponsor submission/outcomes, funded-project activation, monitoring/change/closure, and reporting remain outside this increment.
 - PI deletion is a full purge with no tombstone: it also removes the proposal's audit events. Keep this behavior only if complete deletion is the intended retention policy.
 - Project duration should come from award terms; there is no universal duration rule.
+
+## Partner document sharing status
+
+The incoming teammate snapshot adds CR-03 partner sharing. Its code is included, but the integration note says it has not yet been exercised locally. Add and run coverage for active sharing, revocation, partner authorization, and denied downloads before treating this feature as verified.

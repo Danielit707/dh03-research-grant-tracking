@@ -1,8 +1,8 @@
-# Project Status: Open Items, Risks, and Backlog
+﻿# Project Status: Open Items, Risks, and Backlog
 
 ## Current architecture status
 
-The contents of this Evaluation 2 package describe a **proposed architectural baseline** derived from Nicolás's draft and existing project requirements. The package does not establish that a design has been implemented, an integration configured, or a PoC passed. All four priority PoCs are **NOT EXECUTED**.
+The contents of this architecture package describe a **proposed architectural baseline** derived from Nicolás's draft and existing project requirements. The package does not establish that a design has been implemented, an integration configured, or a PoC passed. All four priority PoCs are **NOT EXECUTED**.
 
 ## Open decisions and evidence
 
@@ -40,3 +40,4 @@ The contents of this Evaluation 2 package describe a **proposed architectural ba
 5. Execute PoC-01 through PoC-04 and attach reproducible evidence.
 6. Confirm quality-scenario measures and benchmark environment.
 7. Review module boundaries, data contracts, and quality-scenario results; update ADR status based on evidence.
+

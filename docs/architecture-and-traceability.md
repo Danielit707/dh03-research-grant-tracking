@@ -1,4 +1,4 @@
-# Evaluation 3 implementation notes
+﻿# Implementation and traceability
 
 ## Implemented slice
 
@@ -42,19 +42,20 @@ Uploads accept `.pdf` filenames up to 10 MiB. The application checks filename co
 - SQLite and local file storage make the increment reproducible without external services; PostgreSQL and object storage remain deployment targets to evaluate.
 - Upload checks are defense in depth for a local demo, not malware detection or full PDF validation. Antivirus scanning, encryption, retention, backup, reconciliation, and production deployment controls remain future work.
 - Opportunity names, deadlines, sponsors, document requirements, user identities, and assignment workflow are synthetic data for demonstration.
-- Implemented proposal transitions are `DRAFT` → `SUBMITTED` (office review) and, when the assigned coordinator requests corrections, `SUBMITTED` → `DRAFT` → `SUBMITTED` on the same proposal; accepted documents transition `SUBMITTED` → terminal `VERIFIED`. Financial/academic approval, sponsor decisions, funded-project activation, project monitoring/change/closure, delivery of email notifications, and reporting are deferred.
+- Implemented proposal transitions are `DRAFT` â†’ `SUBMITTED` (office review) and, when the assigned coordinator requests corrections, `SUBMITTED` â†’ `DRAFT` â†’ `SUBMITTED` on the same proposal; accepted documents transition `SUBMITTED` â†’ terminal `VERIFIED`. Financial/academic approval, sponsor decisions, funded-project activation, project monitoring/change/closure, delivery of email notifications, and reporting are deferred.
 - Submission does not assert that institutional reviews or approvals have completed.
 
 ## Traceability
 
 | Requirement | Implemented behavior | Verification |
 | --- | --- | --- |
-| US-001–003 | Browse open opportunities and create a proposal from a selected opportunity; store PI ownership. | Opportunity catalog and create-flow integration tests. |
-| US-006–009 | Upload opportunity-specific required PDF documents as versioned records with hashes. | Upload validation, versioning and storage tests. |
+| US-001â€“003 | Browse open opportunities and create a proposal from a selected opportunity; store PI ownership. | Opportunity catalog and create-flow integration tests. |
+| US-006â€“009 | Upload opportunity-specific required PDF documents as versioned records with hashes. | Upload validation, versioning and storage tests. |
 | US-007, US-011 | Assigned coordinator records document-verification status, notes and deadline. | Role/membership checks and audit history. |
-| US-019–020 | Submit only a complete draft bound to its expected version. | Submission tests verify state, snapshot, audit and outbox; missing-file test verifies no transition. |
+| US-019â€“020 | Submit only a complete draft bound to its expected version. | Submission tests verify state, snapshot, audit and outbox; missing-file test verifies no transition. |
 | US-023, US-038 | Display status, verification deadline and upcoming/overdue notices. | Notices derive from persisted verification dates and membership. |
-| US-039–041 | Enforce role and relationship checks on proposal/document access. | Cross-PI access and coordinator assignment tests. |
-| US-044–045 | Persist append-only audit events for creation, assignment, upload, rejection and submission. | Integration tests inspect event actor/type/outcome. |
+| US-039â€“041 | Enforce role and relationship checks on proposal/document access. | Cross-PI access and coordinator assignment tests. |
+| US-044â€“045 | Persist append-only audit events for creation, assignment, upload, rejection and submission. | Integration tests inspect event actor/type/outcome. |
 | AD-04 / QA-03 | Reject incomplete submission without partial writes. | Required-document and field validation tests. |
 | AD-07 | Serialize concurrent submissions and reject stale/invalid transitions. | Concurrency test asserts one committed event/version. |
+

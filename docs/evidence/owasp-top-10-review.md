@@ -1,6 +1,6 @@
-# OWASP Top 10:2025 targeted review
+﻿# OWASP Top 10:2025 targeted review
 
-This is a code review plus local integration-test coverage for the Evaluation 3 prototype, mapped to OWASP Top 10:2025. It is not a penetration test, a complete control audit, or production certification. OWASP's Top 10 is an awareness standard; it does not replace threat modeling and application-specific review.
+This is a code review plus local integration-test coverage for the current prototype, mapped to OWASP Top 10:2025. It is not a penetration test, a complete control audit, or production certification. OWASP's Top 10 is an awareness standard; it does not replace threat modeling and application-specific review.
 
 | Category | Review and current evidence | Remaining risk / boundary |
 | --- | --- | --- |
@@ -28,3 +28,4 @@ These basic markers are spoofable and do not establish that a PDF is well formed
 ## Test evidence
 
 The integration suite exercises role/resource denial, required-document gating, malformed PDF and extension rejection, path-like filenames, version preservation, private storage, safe download headers, and cross-PI download denial. The recorded run result is maintained in this section after executing `test.ps1`.
+
