@@ -1,25 +1,26 @@
-# Evidence and known limitations
+# Evidence and Known Limitations
 
 ## Verification
 
-- `python -m pytest -q`: **PASS** — 16 integration tests passed, covering opportunity pagination/descriptions, call-specific document rules, draft assignment denial, coordinator claiming, corrections/resubmission, full PI-authorized purge, upload limits/validation, document gate, private storage, access control, audit trail, and submission concurrency. One non-failing Starlette/httpx deprecation warning was emitted.
+- CR-03 focused suite: **PASS**, 5 tests.
+- Full local suite: **PASS**, 23 tests; two dependency deprecation warnings are recorded in [the run log](cr03-test-run.md).
 - `python -m compileall -q src tests`: **PASS**.
-- `git diff --check`: **PASS** — only Git line-ending notices for newly written Markdown files.
-- OWASP Top 10:2025 targeted mapping and upload-specific notes are recorded in [owasp-top-10-review.md](owasp-top-10-review.md).
+- App seed and local Uvicorn health smoke check: **PASS** (`/health` returned `status=ok` and the expected submission contract).
+- The PowerShell `test.ps1` invocation was blocked by this machine's unsigned-script execution policy. The same full suite passed through `python -m pytest -q`; see the run log. No machine execution-policy change was made.
+- The four original architecture PoCs (identity-provider integration, production document storage, proposal-to-funded-project activation, and notification delivery reliability) remain **NOT EXECUTED**. CR-03 test results do not stand in for those production/architecture PoCs.
 
 ## Known limitations
 
-- This is a local academic demonstration; it has no production identity provider, secrets management, TLS configuration, rate limiting, or operational monitoring.
-- The browser UI uses selectable synthetic bearer identities. This is not production authentication and must not be exposed to an untrusted network.
-- SQLite and local filesystem storage provide persistence for this increment only. PostgreSQL/object storage deployment, file/database reconciliation, encryption at rest, backups, recovery, retention, and lifecycle controls are not implemented.
-- Uploads are restricted to `.pdf` filenames and 10 MiB, with basic header/end-marker checks and SHA-256 hashing. The app does not parse PDFs, inspect embedded content, or detect malware. A file passing these checks must not be described as safe.
-- Local documents are private in the sense that they are outside the static web root and served through an authorization-checked attachment endpoint; host filesystem users can still access them.
-- Verification deadline notices are in-app only. The outbox has no delivery worker or email adapter.
-- Opportunity catalog and requirements, users, coordinators, and deadlines are synthetic test data. Real organizational requirements and assignment/reassignment rules need stakeholder confirmation.
-- A draft cannot be assigned; only a proposal sent to the office review queue is assignable. The implemented flow is `DRAFT` → office `SUBMITTED`, then coordinator `CHANGES_REQUIRED` returns the same proposal to `DRAFT` for resubmission. Financial review, academic-unit review, institutional authorization, sponsor submission/outcomes, funded-project activation, monitoring/change/closure, and reporting remain outside this increment.
-- PI deletion is a full purge with no tombstone: it also removes the proposal's audit events. Keep this behavior only if complete deletion is the intended retention policy.
-- Project duration should come from award terms; there is no universal duration rule.
+- CR-03 shares existing proposal documents as deliverables. The application does not yet implement funded-project records or project-specific deliverables; partner routes expose no project data.
+- Partner identity and institution onboarding are synthetic demo fixtures. Production SSO, invitations, account lifecycle, and identity proofing are pending.
+- The browser UI supports E3 workflows but does not provide partner grant/revocation controls. CR-03 grants and revocations currently use the API.
+- SQLite and local filesystem storage are demonstration adapters. PostgreSQL/object storage deployment, encryption/key management, backups, recovery, retention, reconciliation, and production operations remain pending.
+- Uploads have basic PDF filename/header/end-marker checks and SHA-256 hashing; they do not parse PDFs or detect malware.
+- The outbox is persisted with submission state, but no email delivery worker or adapter is implemented.
+- Partner access is audited in `partner_access_events`; retention, legal hold, and production audit-integrity policies remain open.
+- Reviewer-approved business policies for proposal document requirements and future project activation/duration are not inferred from synthetic data.
 
-## Partner document sharing status
+## Evidence files
 
-The incoming teammate snapshot adds CR-03 partner sharing. Its code is included, but the integration note says it has not yet been exercised locally. Add and run coverage for active sharing, revocation, partner authorization, and denied downloads before treating this feature as verified.
+- [CR-03 automated and runtime verification log](cr03-test-run.md)
+- [OWASP Top 10:2025 targeted review](owasp-top-10-review.md)

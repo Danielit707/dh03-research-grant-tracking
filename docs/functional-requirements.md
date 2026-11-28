@@ -1,5 +1,19 @@
 # Artifacts Log and Functional Requirements
 
+## CR-03 — Multi-institution document sharing
+
+These incremental requirements extend the E3 proposal/document workflow without granting external users access to a whole proposal or project.
+
+| Rule ID | Requirement | Acceptance boundary |
+| --- | --- | --- |
+| CR03-01 | Authenticate partner users as active accounts belonging to an active partner institution. | Partner credentials resolve only through `partner_identity.authenticate_partner`; they do not confer a Horizon University role. |
+| CR03-02 | An authorized PI or assigned coordinator can share one selected document with one active partner institution. | A grant references exactly one `document_id` and `institution_id`; proposal membership and role are checked server-side. |
+| CR03-03 | A partner can list and download only documents with an active grant to its institution. | A separate account at the same institution can use institution-scoped grants; another institution and unshared documents receive no access. |
+| CR03-04 | A partner cannot read proposal records, internal verification notes, or other unshared project data. | Partner routes return only document metadata/bytes; institutional routes reject partner credentials. |
+| CR03-05 | An authorized institutional user can revoke a grant, after which partner listing/download is denied. | Revocation retains the grant history and takes effect on the next authorization check. |
+| CR03-06 | Partner access successes and denials are attributable and recorded. | `partner_access_events` stores list, download, and denied-download outcomes without logging tokens or document contents. |
+| CR03-07 | Adding partner collaboration does not break E3 proposal submission, permissions, or historical records. | Additive schema initialization preserves E3 proposal/audit/membership rows and keeps pre-existing account-scoped grants account-scoped. |
+
 ## Executive Summary
 
 This document contains the functional requirements and user story specifications for the research opportunity, proposal, and project management lifecycle. The requirements are organized across 10 distinct epics, categorized using MoSCoW prioritization (Must / Should).

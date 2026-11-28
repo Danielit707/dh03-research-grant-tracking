@@ -20,6 +20,13 @@ classDiagram
         +ContentHash hash
         +DateTime createdAt
     }
+    class ProposalDocument {
+        +String id
+        +ProposalId proposalId
+        +int version
+        +String storageKey
+        +String contentSha256
+    }
     class FundedProject {
         +ProjectId id
         +ProjectStatus status
@@ -40,8 +47,33 @@ classDiagram
         +int attemptCount
         +DateTime createdAt
     }
+    class Institution {
+        +String id
+        +String name
+        +Boolean active
+    }
+    class PartnerAccount {
+        +String id
+        +String identitySubject
+        +Boolean active
+    }
+    class DocumentShareGrant {
+        +String id
+        +String documentId
+        +String institutionId
+        +String shareScope
+        +DateTime grantedAt
+        +DateTime revokedAt
+    }
+    class PartnerAccessEvent {
+        +String id
+        +String eventType
+        +String outcome
+        +DateTime occurredAt
+    }
 
     Proposal "1" --> "1..*" ProposalVersion : has immutable versions
+    Proposal "1" --> "0..*" ProposalDocument : has uploaded documents
     Proposal "1" --> "0..1" FundedProject : origin of (activation)
     FundedProject "1" --> "1" ProposalVersion : accepted basis
     User "1" --> "0..*" Proposal : owns / participates
@@ -52,8 +84,14 @@ classDiagram
     FundedProject "1" --> "0..*" AuditLog : lifecycle events
     Proposal "1" --> "0..*" NotificationEvent : triggers
     FundedProject "1" --> "0..*" NotificationEvent : triggers
+    Institution "1" --> "0..*" PartnerAccount : contains
+    Institution "1" --> "0..*" DocumentShareGrant : receives institution scope
+    PartnerAccount "1" --> "0..*" DocumentShareGrant : anchors legacy account scope
+    DocumentShareGrant "1" --> "1" ProposalDocument : references exact document
+    PartnerAccount "1" --> "0..*" PartnerAccessEvent : performs access
+    DocumentShareGrant "0..1" --> "0..*" PartnerAccessEvent : attributes
 ```
 
 ## Interpretation
 
-The diagram is conceptual, not a complete schema. `User` relationships to proposals/projects must be modeled with explicit membership, role, or assignment records in persistence; the diagram summarizes those associations. `ProposalVersion` refers to document versions associated with proposal evidence; a complete document model may include a logical `Document` aggregate. Audit and notification events reference an affected entity and may reference a specific version. The accepted version is explicit and must not be inferred from recency. See [domain and data contracts](../design/domain-and-data.md).
+The E3/project lifecycle entities remain conceptual. CR-03 entities match `institutions`, `partner_accounts`, `document_share_grants`, and `partner_access_events` in `src/partner_schema.sql`. `DocumentShareGrant.documentId` refers to one uploaded `proposal_documents` record; it does not grant access to the surrounding proposal or a funded project. The accepted project version remains explicit and must not be inferred from recency. See [domain and data contracts](../design/domain-and-data.md).

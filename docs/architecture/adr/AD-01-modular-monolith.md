@@ -1,6 +1,6 @@
 # AD-01 — Modular Monolith
 
-- **Status:** Proposed
+- **Status:** Maintained for the CR-03 increment
 - **Decision:** Use one deployable application organized into explicit modules.
 
 ## Context

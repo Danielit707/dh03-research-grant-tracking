@@ -101,7 +101,7 @@ class VerificationInput(BaseModel):
 
 class ShareDocumentInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    partner_account_id: str = Field(min_length=1)
+    partner_institution_id: str = Field(min_length=1)
 
 
 def create_app(database_path: str | Path | None = None,
@@ -214,7 +214,7 @@ def create_app(database_path: str | Path | None = None,
     @app.post("/documents/{document_id}/shares", status_code=201)
     def share_document(document_id: str, request: ShareDocumentInput,
                        principal: Principal = Depends(current_principal)) -> dict:
-        return sharing_service.share_document(principal, document_id, request.partner_account_id)
+        return sharing_service.share_document(principal, document_id, request.partner_institution_id)
 
     @app.delete("/shares/{grant_id}")
     def revoke_document_share(grant_id: str, principal: Principal = Depends(current_principal)) -> dict:

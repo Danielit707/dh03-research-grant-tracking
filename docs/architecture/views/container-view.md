@@ -3,6 +3,7 @@
 ```mermaid
 flowchart LR
     ACTORS[PI / Reviewers / Admins / Team Members]
+    PARTNER[External Partner User]
     IDP[Institutional Identity Provider<br/>or demo adapter]
     EMAIL[Email Gateway]
     SPONSOR[Sponsor APIs<br/>simulated]
@@ -18,6 +19,8 @@ flowchart LR
             PROP[Opportunities & Proposals]
             PROJECT[Funded Projects]
             DOCS[Document Management]
+            SHARING[PartnerSharingService<br/>share / revoke / list / download]
+            PARTNER_ID[Partner identity adapter<br/>partner_identity.authenticate_partner]
             AUDIT[Audit]
             NOTIFY[Notifications]
         end
@@ -25,14 +28,19 @@ flowchart LR
         APP --- PROP
         APP --- PROJECT
         APP --- DOCS
+        APP --- SHARING
+        APP --- PARTNER_ID
         APP --- AUDIT
         APP --- NOTIFY
     end
 
     ACTORS -->|HTTPS application requests| APP
+    PARTNER -->|Bearer token; shared-document routes only| APP
     APP <-->|Authentication protocol adapter| IDP
     APP -->|Relational transactions and outbox| DB
     APP -->|Store/retrieve verified file objects| OBJ
+    SHARING -->|Active grant lookup; access event writes| DB
+    SHARING -->|Authorized object path only| OBJ
     WORKER -->|Claim event / record delivery state| DB
     WORKER -->|Send asynchronously| EMAIL
     WORKER -->|Read due dates and enqueue reminders| DB

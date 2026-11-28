@@ -6,6 +6,7 @@ flowchart LR
     REV[Reviewer / Approver]
     ADMIN[Research Office Administrator]
     TEAM[Research Team Member]
+    PARTNER[External Partner Institution User]
     IDP[Institutional Identity Provider]
     EMAIL[Email Gateway]
     SPONSOR[Sponsor APIs<br/>simulated in academic scope]
@@ -15,6 +16,7 @@ flowchart LR
     REV -->|Review assigned items,<br/>approve or request changes| DH03
     ADMIN -->|Coordinate workflows, record decisions,<br/>activate and close projects| DH03
     TEAM -->|Access assigned proposal/project information| DH03
+    PARTNER -->|List/download only explicitly shared documents| DH03
     DH03 <-->|Authenticate user / validate identity| IDP
     DH03 -->|Send notifications and reminders| EMAIL
     DH03 <-->|Exchange sponsor opportunity/decision data;<br/>simulation unless separately approved| SPONSOR
@@ -26,3 +28,4 @@ flowchart LR
 - Sponsor APIs are shown as external context but real portal submission is out of scope; integration is simulated in the initial academic scope.
 - Email delivery is external and asynchronous; temporary failure must not roll back the business operation.
 - Users and resource visibility are governed by server-side policies in [AD-02](../adr/AD-02-identity-authorization.md).
+- External partners are separate principals, not institutional users. The current CR-03 scope grants access only to individually shared proposal documents; it does not expose proposal records, internal verification notes, or funded-project resources.

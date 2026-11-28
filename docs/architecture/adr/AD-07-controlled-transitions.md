@@ -1,6 +1,6 @@
 # AD-07 — Controlled Business State Transitions
 
-- **Status:** Proposed
+- **Status:** Maintained for the CR-03 increment
 - **Decision:** Enforce lifecycle changes through explicit business operations rather than unrestricted status updates.
 
 ## Context

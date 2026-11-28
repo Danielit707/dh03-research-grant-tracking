@@ -1,5 +1,9 @@
 ﻿# Implementation and traceability
 
+## CR-03 multi-institution sharing
+
+CR-03 impact, capability status, E3 feedback disposition, architecture decisions/views, and rule-to-code/test mapping are maintained in [the impact analysis](impact-analysis.md), [AD-08](architecture/adr/AD-08-scoped-partner-document-sharing.md), and [architecture traceability](architecture/traceability.md#cr-03-rules). Reproducible local verification is recorded in [the CR-03 evidence log](evidence/cr03-test-run.md).
+
 ## Implemented slice
 
 The increment demonstrates the following persisted flow:

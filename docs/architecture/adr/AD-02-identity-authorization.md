@@ -1,6 +1,6 @@
 # AD-02 — Identity and Authorization
 
-- **Status:** Proposed
+- **Status:** Refined for the CR-03 increment
 - **Decision:** Separate authentication from application authorization; combine role permissions with resource relationships and enforce access on the server.
 
 ## Context
@@ -27,6 +27,7 @@ Use a combined role- and relationship-based policy. Authenticate through an inst
 - Project authorization is evaluated independently of proposal authorization.
 - Administrative capabilities are distinct from ordinary research access.
 - Every protected operation is authorized server-side; client-side hiding is not authorization.
+- External partners authenticate through a separate server-side token-to-subject map. That identity grants no institutional role. A partner can list or download only documents with an active `document_share_grants` row whose `share_scope` permits its account or institution; institutional proposal and verification routes remain inaccessible to partner identities.
 
 ## Consequences and validation
 

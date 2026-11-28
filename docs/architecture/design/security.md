@@ -20,10 +20,10 @@ Initial policy direction:
 - Reviewers can act only on reviews assigned to them.
 - Project access is checked separately from proposal access.
 - Administrative capabilities are explicit and are not implicit in ordinary researcher roles.
-- External collaborators receive no access until their identity, sponsor, resource scope, and lifecycle access are explicitly approved.
+- External collaborators receive no access until their identity and resource scope are explicitly approved. In the current CR-03 prototype, a partner identity is separate from institutional users and only a document explicitly shared with its institution is accessible; proposal details, internal verification notes, and project records remain unavailable.
 - Every list, search, nested-resource, export, and file-download path applies the same authorization policy; filtering only in the client is insufficient.
 
-The final role catalog, permissions, delegation rules, and external-collaborator policy are open; see [project status](../project-status.md).
+The production role catalog, permissions, delegation rules, and partner onboarding policy are open; see [project status](../project-status.md). Prototype CR-03 route behavior is specified in [AD-08](../adr/AD-08-scoped-partner-document-sharing.md) and tested as recorded in [VAL-06](../validation/findings.md#findings-register).
 
 ## Document and notification protection
 

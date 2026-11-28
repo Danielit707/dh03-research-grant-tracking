@@ -1,6 +1,6 @@
 # Requirements-to-Architecture Traceability
 
-Requirement identifiers refer to the existing [functional requirements](../functional-requirements.md). An ADR or contract indicates an architectural response, not proof of implementation. PoCs remain **NOT EXECUTED**; evidence status is in [validation findings](validation/findings.md).
+Requirement identifiers refer to the [functional requirements](../functional-requirements.md). An ADR or contract indicates an architectural response; implementation/test evidence is listed separately below and in [CR-03 run evidence](../evidence/cr03-test-run.md). The original architecture PoCs remain **NOT EXECUTED** unless a row below records a targeted application test.
 
 | Requirement(s) | Capability | Architectural response / design location | Validation evidence |
 | --- | --- | --- | --- |
@@ -30,3 +30,15 @@ Requirement identifiers refer to the existing [functional requirements](../funct
 | Evolvability | US-041 and simulated integration scope | AD-01, AD-02 | [QA-07](quality-scenarios.md#qa-07--evolvability-substitute-identity-and-sponsor-adapters-ad-01-ad-02) |
 
 Detailed role rules, retention policy, lifecycle conditions, provider choices, and measurable service targets have unresolved dependencies; see [project status](project-status.md).
+
+## CR-03 rules
+
+| Rule ID | Required behavior | ADR / design decision | Specific implementation | Specific test |
+| --- | --- | --- | --- | --- |
+| CR03-01 | Resolve an active partner identity separately from institutional users. | AD-02 refined; AD-08; [security design](design/security.md) | [`authenticate_partner`](../../src/partner_identity.py); `main.current_partner` in [`main.py`](../../src/main.py) | `test_partner_can_list_and_download_deliverable_shared_with_their_institution`; unauthenticated and institutional route boundaries in `test_partner_cannot_view_internal_note_or_download_unshared_deliverable` |
+| CR03-02 | Only an authorized PI or assigned coordinator may share a specific document with an active institution. | AD-02 refined; AD-08 | [`PartnerSharingService.share_document`](../../src/partner_sharing.py); `POST /documents/{document_id}/shares` in [`main.py`](../../src/main.py) | `test_partner_cannot_view_internal_note_or_download_unshared_deliverable` (non-owner PI receives 403); `test_partner_can_list_and_download_deliverable_shared_with_their_institution` |
+| CR03-03 | A partner account may list/download documents shared with its institution, while another institution receives no access. | AD-08; [component/interface view](views/component-and-interface-view.md) | [`PartnerSharingService.list_partner_documents`](../../src/partner_sharing.py), [`get_partner_download`](../../src/partner_sharing.py) | `test_partner_can_list_and_download_deliverable_shared_with_their_institution` (same-institution colleague allowed; South institution denied) |
+| CR03-04 | Internal verification notes, proposal records, and unshared documents are not visible to a partner. | AD-02 refined; AD-08; [sequence/state view](views/partner-sharing-sequence-state.md) | `main.current_principal` separate from `main.current_partner`; partner routes expose only document metadata and bytes | `test_partner_cannot_view_internal_note_or_download_unshared_deliverable` |
+| CR03-05 | Revoke a grant and deny subsequent list/download requests without deleting grant history. | AD-03 refined; AD-08 | [`PartnerSharingService.revoke_share`](../../src/partner_sharing.py) and grant predicates in `list_partner_documents` / `get_partner_download` | `test_revoked_share_is_removed_from_partner_list_and_download` |
+| CR03-06 | Record partner listings, downloads, and denials with actor/resource/outcome/time. | AD-03 refined; AD-08; [data/runtime view](views/partner-data-runtime-view.md) | `partner_access_events` in [`partner_schema.sql`](../../src/partner_schema.sql); event writes in [`partner_sharing.py`](../../src/partner_sharing.py) | `test_partner_can_list_and_download_deliverable_shared_with_their_institution`; `test_partner_cannot_view_internal_note_or_download_unshared_deliverable` |
+| CR03-07 | Preserve E3 proposal workflow and historical permissions/data across CR-03 schema changes. | AD-01 maintained; AD-04 refined; AD-07 maintained | [`Database.initialize`](../../src/database.py) adds partner schema and migrates old account grants; [`ProposalService.submit_proposal`](../../src/service.py) unchanged | `test_e3_submission_and_history_survive_additive_partner_schema_reinitialization`; `test_legacy_account_grants_migrate_without_widening_to_the_whole_institution`; existing `tests/test_proposal_submission.py` suite |

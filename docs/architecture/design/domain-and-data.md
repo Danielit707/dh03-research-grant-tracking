@@ -40,3 +40,11 @@ Access to bytes is mediated by the application or a short-lived, policy-checked 
 ## Persistence recommendation
 
 PostgreSQL is the proposed relational store for structured entities, constraints, and transactionally coupled audit/outbox records. Object storage is proposed for document contents. Neither provider choice is confirmed. Keep storage-specific behavior behind adapters; database transactions cannot by themselves guarantee object-store consistency.
+
+## CR-03 additive records in the current SQLite implementation
+
+- `institutions` owns active external organizations; `partner_accounts` links active partner principals to an institution and stable identity subject.
+- `document_share_grants` targets one document and proposal, stores `institution_id`, `share_scope`, grant actor/time, and revocation actor/time. New records use `INSTITUTION` scope; migrated early CR-03 rows use `ACCOUNT` scope to preserve existing permissions.
+- `partner_access_events` records the acting `partner_account_id`, document, grant when known, event type, outcome, and timestamp.
+- `proposal_documents` and local object bytes are reused. CR-03 does not create project or internal-note records and does not return proposal IDs to partners.
+- `Database.initialize` creates these tables additively and migrates older account-scoped grants. Regression evidence verifies existing proposal, version, audit, membership, and partner-grant access behavior.

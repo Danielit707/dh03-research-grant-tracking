@@ -1,6 +1,6 @@
 # AD-05 — Separate Proposal and Funded Project
 
-- **Status:** Proposed
+- **Status:** Maintained for the CR-03 increment
 - **Decision:** Model Proposal and FundedProject as distinct entities linked by an explicit, guarded activation process.
 
 ## Context

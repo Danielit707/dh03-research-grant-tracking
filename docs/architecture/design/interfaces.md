@@ -1,6 +1,6 @@
 # Application and Integration Interfaces
 
-These are conceptual contracts, not an implemented API specification. Concrete transport, payload schemas, authentication claims, error envelopes, and versioning rules remain to be selected.
+The original interfaces below are conceptual architecture contracts. CR-03 local HTTP routes are implemented and listed in the [component/interface view](../views/component-and-interface-view.md); production authentication claims and API versioning remain open.
 
 ## Application operations
 
@@ -26,3 +26,12 @@ These are conceptual contracts, not an implemented API specification. Concrete t
 ## Error and idempotency behavior
 
 Operations distinguish authentication failure, authorization denial, validation failure, stale/concurrent state, and dependency failure. A retryable external failure must not be converted into a success-shaped response. Commands likely to be retried (upload finalization, transition, notification delivery) need idempotency or duplicate detection. Exact status codes and transport representations are implementation decisions; protected resource access must not disclose content on denial.
+
+## CR-03 HTTP routes implemented in `src/main.py`
+
+| Route | Input / identity | Result |
+| --- | --- | --- |
+| `POST /documents/{document_id}/shares` | Institutional bearer; `partner_institution_id` | One active institution-scoped document grant |
+| `DELETE /shares/{grant_id}` | Institutional bearer with proposal membership | Revokes grant and preserves its history |
+| `GET /partner/documents` | Separate partner bearer token | Active institution-scoped and legacy account-scoped document metadata |
+| `GET /partner/documents/{document_id}/download` | Separate partner bearer token | Authorized file attachment or indistinguishable `404` denial |

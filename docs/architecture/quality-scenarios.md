@@ -1,6 +1,6 @@
 # Quality Attribute Scenarios
 
-Each scenario uses the six required fields: **Source, Stimulus, Artifact, Environment, Response, Response Measure**. Measures below are candidate acceptance criteria for review, not institutional service-level commitments or test results. All scenarios remain unexecuted until evidence is recorded in the [validation findings](validation/findings.md).
+Each scenario uses the six required fields: **Source, Stimulus, Artifact, Environment, Response, Response Measure**. Measures below are candidate acceptance criteria for review, not institutional service-level commitments. QA-01 through QA-07 remain unexecuted; QA-08 has targeted local CR-03 test evidence recorded in the [validation findings](validation/findings.md).
 
 ## QA-01 — Security: reject access to another PI's proposal (AD-02)
 
@@ -64,3 +64,12 @@ Each scenario uses the six required fields: **Source, Stimulus, Artifact, Enviro
 - **Environment:** Integration test using a simulated provider/API and then a different compatible test adapter.
 - **Response:** Authentication/integration data is translated at the boundary; core authorization and lifecycle behavior remain unchanged.
 - **Response Measure:** The same authorization and lifecycle contract tests pass for both adapters; no provider-specific fields leak into domain contracts. No actual integration has been tested.
+
+## QA-08 — Security: share one deliverable across institutions without exposing internal data (AD-02, AD-08)
+
+- **Source:** An authenticated partner user from an institution named in an active document grant.
+- **Stimulus:** Lists/downloads a granted document, then requests an unshared document and an internal Horizon verification note.
+- **Artifact:** `partner_identity.authenticate_partner`, `PartnerSharingService`, partner HTTP routes, grant rows, and local document store.
+- **Environment:** Normal local operation with two partner institutions, at least two accounts in one institution, an internal verification note, and one explicitly shared plus one unshared document.
+- **Response:** Accounts at the granted institution receive only the granted document; another institution, unshared resources, and institutional notes are denied. Denials return no protected payload and persist a `document.denied` event.
+- **Response Measure:** All assertions pass in `tests/test_partner_sharing.py`; zero internal-note or unshared-document bytes are returned. Targeted evidence is recorded in [VAL-06](validation/findings.md#findings-register).

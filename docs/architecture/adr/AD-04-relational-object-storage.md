@@ -1,6 +1,6 @@
 # AD-04 — Relational Data and Object Storage
 
-- **Status:** Proposed
+- **Status:** Refined for the CR-03 increment
 - **Decision:** Store structured business data and document metadata relationally; store document bytes in object storage.
 
 ## Context
@@ -14,6 +14,8 @@ Users need structured relationships among people, proposals, decisions, projects
 3. **Relational metadata plus object-store bytes:** matches the distinct data types and is selected.
 
 ## Decision and rationale
+
+CR-03 maintains this decision: `institutions`, `partner_accounts`, `document_share_grants`, and `partner_access_events` are additive relational records in the existing SQLite demo database; document bytes continue to use the existing private local document store. No migration rewrites proposal, version, membership, or audit records for CR-03.
 
 Use a relational database for entities, relationships, state, and metadata. PostgreSQL is the proposed initial candidate, not a confirmed institutional standard. Store file contents in object storage and reference them from immutable document-version records. Select a specific object-storage provider only after reviewing access controls, versioning, cost, retrieval, retention, and archival characteristics; do not assume a specific AWS tier.
 

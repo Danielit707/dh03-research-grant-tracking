@@ -74,6 +74,22 @@ class Database:
                     connection.execute("PRAGMA foreign_keys = ON")
             partner_schema = Path(__file__).with_name("partner_schema.sql")
             connection.executescript(partner_schema.read_text(encoding="utf-8"))
+            grant_columns = {row["name"] for row in connection.execute("PRAGMA table_info(document_share_grants)")}
+            if "institution_id" not in grant_columns:
+                # E3/early CR-03 databases targeted one partner account. Preserve those
+                # grants at account scope while adding their parent institution.
+                connection.execute("ALTER TABLE document_share_grants ADD COLUMN institution_id TEXT REFERENCES institutions(id)")
+                connection.execute("""UPDATE document_share_grants
+                    SET institution_id = (SELECT institution_id FROM partner_accounts
+                                          WHERE partner_accounts.id = document_share_grants.partner_account_id)""")
+            if "share_scope" not in grant_columns:
+                connection.execute("ALTER TABLE document_share_grants ADD COLUMN share_scope TEXT NOT NULL DEFAULT 'ACCOUNT' CHECK (share_scope IN ('ACCOUNT', 'INSTITUTION'))")
+            unmapped_grants = connection.execute(
+                "SELECT COUNT(*) FROM document_share_grants WHERE institution_id IS NULL"
+            ).fetchone()[0]
+            if unmapped_grants:
+                raise RuntimeError(f"Cannot map {unmapped_grants} historical partner grants to an institution")
+            connection.execute("CREATE INDEX IF NOT EXISTS idx_partner_institution_shares ON document_share_grants(institution_id, share_scope, revoked_at, document_id)")
             # Synthetic local demo identity; never use these values in production.
             connection.execute("INSERT OR IGNORE INTO institutions(id,name,active) VALUES ('demo-institution-north','North Research Partner',1)")
             connection.execute("""INSERT OR IGNORE INTO partner_accounts

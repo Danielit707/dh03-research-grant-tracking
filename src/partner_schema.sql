@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS document_share_grants (
     document_id TEXT NOT NULL REFERENCES proposal_documents(id),
     proposal_id TEXT NOT NULL REFERENCES proposals(id),
     partner_account_id TEXT NOT NULL REFERENCES partner_accounts(id),
+    institution_id TEXT NOT NULL REFERENCES institutions(id),
+    share_scope TEXT NOT NULL DEFAULT 'INSTITUTION' CHECK (share_scope IN ('ACCOUNT', 'INSTITUTION')),
     granted_by TEXT NOT NULL REFERENCES users(id),
     granted_at TEXT NOT NULL,
     revoked_by TEXT REFERENCES users(id),

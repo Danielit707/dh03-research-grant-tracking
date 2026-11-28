@@ -1,6 +1,6 @@
 # AD-06 — Event-Driven Notifications
 
-- **Status:** Proposed
+- **Status:** Maintained for the CR-03 increment
 - **Decision:** Persist notification events transactionally with business changes, deliver asynchronously, and use a separate scheduled process to create deadline reminders.
 
 ## Context

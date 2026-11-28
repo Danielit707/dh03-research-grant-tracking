@@ -4,6 +4,8 @@
 
 **All PoCs below: STATUS: NOT EXECUTED.** These are test specifications from the architecture proposal, not implementation evidence or claims that a working environment currently exists. Record environment, build/commit, test data, actual results, defects, and evidence links before changing a status.
 
+This status applies to the four original architecture PoCs listed below. CR-03 application tests are a separate, completed local validation; see [validation finding VAL-06](findings.md#findings-register) and [the run log](../../evidence/cr03-test-run.md).
+
 | PoC | Architecture decisions |
 | --- | --- |
 | PoC 1 — Resource-based access control | AD-02 |
