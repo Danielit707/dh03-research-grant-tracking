@@ -1,6 +1,7 @@
 """Monitoring, controlled change, and closure services for funded projects."""
 from datetime import date, datetime, timezone
 import json
+import math
 import uuid
 
 from .database import Database
@@ -152,8 +153,8 @@ class ProjectLifecycleService:
                 value = float(value)
             except (TypeError, ValueError):
                 raise DomainError("invalid_budget", "Proposed budget must be numeric", 422)
-            if value < 0:
-                raise DomainError("invalid_budget", "Proposed budget cannot be negative", 422)
+            if not math.isfinite(value) or value < 0:
+                raise DomainError("invalid_budget", "Proposed budget must be finite and non-negative", 422)
         now, change_id = _now(), str(uuid.uuid4())
         with self.database.transaction() as db:
             project = self._member(db, project_id, principal, active=True)

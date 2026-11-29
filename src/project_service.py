@@ -19,6 +19,48 @@ class ProjectService:
         self.database = database
         self.document_store = document_store
 
+    def authorize_institutional_submission(self, principal: Principal, proposal_id: str,
+                                           proposal_version_id: str, notes: str = "") -> dict:
+        require_role(principal, "RESEARCH_OFFICE_COORDINATOR")
+        now, authorization_id = _now(), str(uuid.uuid4())
+        with self.database.transaction() as connection:
+            proposal = connection.execute("SELECT status,submitted_version_id FROM proposals WHERE id=?", (proposal_id,)).fetchone()
+            if proposal is None:
+                raise DomainError("proposal_not_found", "Proposal was not found", 404)
+            assigned = connection.execute("SELECT 1 FROM proposal_memberships WHERE proposal_id=? AND user_id=? AND relationship='ASSIGNED_COORDINATOR'", (proposal_id, principal.id)).fetchone()
+            if assigned is None:
+                raise DomainError("forbidden", "Only the assigned coordinator may authorize submission", 403)
+            if proposal["status"] != "VERIFIED" or proposal["submitted_version_id"] != proposal_version_id:
+                raise DomainError("proposal_not_ready", "Authorization must reference the verified current version", 409)
+            verification = connection.execute("SELECT status FROM document_verifications WHERE proposal_id=?", (proposal_id,)).fetchone()
+            if verification is None or verification["status"] != "COMPLETE":
+                raise DomainError("proposal_not_ready", "Document completeness must be verified before institutional authorization", 409)
+            pending = connection.execute("SELECT COUNT(*) FROM proposal_review_steps WHERE proposal_id=? AND proposal_version_id=? AND status!='APPROVED'", (proposal_id, proposal_version_id)).fetchone()[0]
+            if pending:
+                raise DomainError("proposal_reviews_pending", "All assigned departmental reviews must be approved first", 409)
+            try:
+                connection.execute("INSERT INTO proposal_institutional_authorizations (id,proposal_id,proposal_version_id,authorized_by,authorized_at,notes) VALUES (?,?,?,?,?,?)",
+                                   (authorization_id, proposal_id, proposal_version_id, principal.id, now, notes.strip()))
+            except Exception as exc:
+                if "UNIQUE" in str(exc):
+                    raise DomainError("already_authorized", "This verified version is already authorized", 409)
+                raise
+            ProposalService._audit(connection, principal.id, "proposal.institutionally_authorized", proposal_id,
+                                   {"authorization_id": authorization_id, "proposal_version_id": proposal_version_id,
+                                    "notes": notes.strip()}, now)
+        return {"authorization_id": authorization_id, "proposal_id": proposal_id,
+                "proposal_version_id": proposal_version_id, "authorized_at": now, "notes": notes.strip()}
+
+    def get_institutional_authorization(self, principal: Principal, proposal_id: str) -> dict | None:
+        require_role(principal, "PI", "RESEARCH_OFFICE_COORDINATOR")
+        with self.database.read() as connection:
+            if connection.execute("SELECT 1 FROM proposals WHERE id=?", (proposal_id,)).fetchone() is None:
+                raise DomainError("proposal_not_found", "Proposal was not found", 404)
+            from .identity import require_membership
+            require_membership(connection, proposal_id, principal)
+            row = connection.execute("SELECT * FROM proposal_institutional_authorizations WHERE proposal_id=? ORDER BY authorized_at DESC LIMIT 1", (proposal_id,)).fetchone()
+            return dict(row) if row else None
+
     def record_sponsor_decision(self, principal: Principal, proposal_id: str,
                                 proposal_version_id: str, outcome: str, notes: str) -> dict:
         require_role(principal, "RESEARCH_OFFICE_COORDINATOR")
@@ -75,6 +117,9 @@ class ProjectService:
             pending = connection.execute("SELECT COUNT(*) FROM proposal_review_steps WHERE proposal_id=? AND proposal_version_id=? AND status!='APPROVED'",(proposal_id,proposal_version_id)).fetchone()[0]
             if pending:
                 raise DomainError("proposal_reviews_pending", "Required institutional reviews must be approved before sponsor submission", 409)
+            authorized = connection.execute("SELECT 1 FROM proposal_institutional_authorizations WHERE proposal_id=? AND proposal_version_id=?", (proposal_id, proposal_version_id)).fetchone()
+            if authorized is None:
+                raise DomainError("institutional_authorization_required", "Record institutional authorization before sponsor submission", 409)
             connection.execute("""INSERT INTO proposal_submission_events
                 (id,proposal_id,proposal_version_id,sponsor,external_reference,notes,recorded_by,submitted_at)
                 VALUES (?,?,?,?,?,?,?,?)""", (event_id,proposal_id,proposal_version_id,proposal["sponsor"],

@@ -4,7 +4,9 @@ import os
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, Query, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -85,12 +87,34 @@ class UploadSizeLimitMiddleware:
                                 (b"content-length", str(len(body)).encode())]})
         await send({"type": "http.response.body", "body": body})
 
+class SecurityHeadersMiddleware:
+    """Add baseline browser protections to every response in the local demo."""
+    HEADERS = {
+        b"x-content-type-options": b"nosniff",
+        b"x-frame-options": b"DENY",
+        b"referrer-policy": b"no-referrer",
+        b"permissions-policy": b"camera=(), microphone=(), geolocation=()",
+    }
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        async def add_headers(message):
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                present = {name.lower() for name, _ in headers}
+                headers.extend((name, value) for name, value in self.HEADERS.items() if name not in present)
+                message["headers"] = headers
+            await send(message)
+        await self.app(scope, receive, add_headers)
+
 class ProposalInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     opportunity_id: str = Field(min_length=1)
     title: str | None = None
     abstract: str | None = None
-    requested_amount: float | None = None
+    requested_amount: float | None = Field(default=None, ge=0, allow_inf_nan=False)
 
 class OpportunityCreateInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -124,7 +148,7 @@ class ProposalUpdateInput(BaseModel):
     title: str | None = None
     sponsor: str | None = None
     abstract: str | None = None
-    requested_amount: float | None = None
+    requested_amount: float | None = Field(default=None, ge=0, allow_inf_nan=False)
 
 class VerificationInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -152,6 +176,12 @@ class SponsorSubmissionInput(BaseModel):
     proposal_id: str = Field(min_length=1)
     proposal_version_id: str = Field(min_length=1)
     external_reference: str = Field(default="", max_length=200)
+    notes: str = Field(default="", max_length=2000)
+
+class InstitutionalAuthorizationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    proposal_id: str = Field(min_length=1)
+    proposal_version_id: str = Field(min_length=1)
     notes: str = Field(default="", max_length=2000)
 
 class SponsorClarificationInput(BaseModel):
@@ -235,7 +265,9 @@ def create_app(database_path: str | Path | None = None,
     app = FastAPI(title="DH-03 Research Grant Tracking - Partner Sharing",
                   version="1.1.0", lifespan=lifespan)
     app.state.database = database
+    app.mount("/assets", StaticFiles(directory=Path(__file__).with_name("static") / "assets"), name="assets")
     app.add_middleware(UploadSizeLimitMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
 
     @app.get("/", include_in_schema=False)
     def home() -> FileResponse:
@@ -249,6 +281,19 @@ def create_app(database_path: str | Path | None = None,
     async def domain_error_handler(_, error: DomainError) -> JSONResponse:
         return JSONResponse(status_code=error.status_code,
                             content={"error": {"code": error.code, "message": error.message}})
+
+    @app.exception_handler(RequestValidationError)
+    async def request_validation_error_handler(_, error: RequestValidationError) -> JSONResponse:
+        # Do not echo rejected values: inputs may contain credentials, binary data,
+        # or non-finite floats that make a JSON error response itself fail.
+        details = [{
+            "location": [part for part in item.get("loc", ()) if isinstance(part, (str, int))],
+            "code": str(item.get("type", "validation_error")),
+            "message": str(item.get("msg", "Invalid request data")),
+        } for item in error.errors()]
+        return JSONResponse(status_code=422, content={"error": {
+            "code": "invalid_request", "message": "Request data is invalid", "details": details,
+        }})
 
     def current_principal(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)) -> Principal:
         token = credentials.credentials if credentials is not None else ""
@@ -312,6 +357,13 @@ def create_app(database_path: str | Path | None = None,
         notices = []
         if principal.role in {"PI", "RESEARCH_OFFICE_COORDINATOR"}:
             notices.extend(service.list_notifications(principal))
+            notices.extend(service.list_workflow_notifications(principal))
+            notices.extend(service.list_recent_proposal_activity(principal))
+            if principal.role == "RESEARCH_OFFICE_COORDINATOR":
+                notices.extend({"kind": "PROPOSAL_ACTION", "proposal_id": item["id"],
+                                "title": item["title"] or "Propuesta", "action_required": True,
+                                "message": "Asignar coordinación y revisar la propuesta enviada."}
+                               for item in service.list_unassigned_proposals(principal))
         elif principal.role in {"FINANCE_REPRESENTATIVE", "DEPARTMENT_APPROVER", "COMPLIANCE_REPRESENTATIVE"}:
             notices.extend([{**item, "kind": "PENDING_REVIEW"} for item in service.list_my_reviews(principal)])
         if principal.role in {"PI", "RESEARCH_OFFICE_COORDINATOR", "PROJECT_STAKEHOLDER"}:
@@ -322,7 +374,22 @@ def create_app(database_path: str | Path | None = None,
                                     "message": "Project action overdue" if item["overdue"] else
                                                "Project action due today" if days == 0 else
                                                f"Project action due in {days} days"})
-        return notices
+        def notice_order(item: dict) -> tuple:
+            days = item.get("days_remaining", 9999)
+            if item.get("overdue") or days < 0:
+                priority = 0
+            elif item.get("action_required"):
+                priority = 1
+            elif item.get("kind") == "PENDING_REVIEW":
+                priority = 2
+            elif item.get("due_date"):
+                priority = 3
+            elif item.get("kind") == "PROPOSAL_STATUS":
+                priority = 4
+            else:
+                priority = 5
+            return (priority, days, item.get("occurred_at", ""))
+        return sorted(notices, key=notice_order)[:30]
 
     @app.get("/proposals/{proposal_id}/document-verification")
     def get_document_verification(proposal_id: str, principal: Principal = Depends(current_principal)) -> dict:
@@ -340,6 +407,12 @@ def create_app(database_path: str | Path | None = None,
     def decide_proposal_review(review_id: str, request: ProposalReviewDecisionInput,
                                principal: Principal = Depends(current_principal)) -> dict:
         return service.decide_review(principal, review_id, request.decision, request.notes)
+
+    @app.get("/proposal-reviews/{review_id}/document")
+    def download_review_document(review_id: str, principal: Principal = Depends(current_principal)) -> FileResponse:
+        path, filename = service.get_review_document_download(principal, review_id)
+        return FileResponse(path, media_type="application/octet-stream", filename=filename,
+                            headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 
     @app.put("/proposals/{proposal_id}/document-verification")
     def update_document_verification(proposal_id: str, request: VerificationInput,
@@ -386,6 +459,17 @@ def create_app(database_path: str | Path | None = None,
                                 principal: Principal = Depends(current_principal)) -> dict:
         return project_service.record_sponsor_decision(principal, request.proposal_id,
             request.proposal_version_id, request.outcome, request.notes)
+
+    @app.post("/proposals/institutional-authorization", status_code=201)
+    def authorize_institutional_submission(request: InstitutionalAuthorizationInput,
+                                           principal: Principal = Depends(current_principal)) -> dict:
+        return project_service.authorize_institutional_submission(principal, request.proposal_id,
+            request.proposal_version_id, request.notes)
+
+    @app.get("/proposals/{proposal_id}/institutional-authorization")
+    def get_institutional_authorization(proposal_id: str,
+                                        principal: Principal = Depends(current_principal)) -> dict | None:
+        return project_service.get_institutional_authorization(principal, proposal_id)
 
     @app.post("/proposals/sponsor-submission", status_code=201)
     def record_sponsor_submission(request: SponsorSubmissionInput,
