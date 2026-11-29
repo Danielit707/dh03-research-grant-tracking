@@ -68,8 +68,8 @@ Each scenario uses the six required fields: **Source, Stimulus, Artifact, Enviro
 ## QA-08 — Security: share one deliverable across institutions without exposing internal data (AD-02, AD-08)
 
 - **Source:** An authenticated partner user from an institution named in an active document grant.
-- **Stimulus:** Lists/downloads a granted document, then requests an unshared document and an internal Horizon verification note.
-- **Artifact:** `partner_identity.authenticate_partner`, `PartnerSharingService`, partner HTTP routes, grant rows, and local document store.
+- **Stimulus:** Lists/downloads one explicitly shared proposal document or exact project-deliverable version, then requests an unshared resource and an internal Horizon verification note; attempts to use a later unshared file version.
+- **Artifact:** `partner_identity.authenticate_partner`, `PartnerSharingService`, version-scoped grant rows, partner HTTP routes, access-event tables, and local document store.
 - **Environment:** Normal local operation with two partner institutions, at least two accounts in one institution, an internal verification note, and one explicitly shared plus one unshared document.
-- **Response:** Accounts at the granted institution receive only the granted document; another institution, unshared resources, and institutional notes are denied. Denials return no protected payload and persist a `document.denied` event.
+- **Response:** Accounts at the granted institution receive only the exact granted resource/version; another institution, unshared versions, and institutional notes are denied. Denials return no protected payload and persist the corresponding denied-access event.
 - **Response Measure:** All assertions pass in `tests/test_partner_sharing.py`; zero internal-note or unshared-document bytes are returned. Targeted evidence is recorded in [VAL-06](validation/findings.md#findings-register).

@@ -1,6 +1,6 @@
 # AD-05 — Separate Proposal and Funded Project
 
-- **Status:** Maintained for the CR-03 increment
+- **Status:** Refined for the CR-03 increment
 - **Decision:** Model Proposal and FundedProject as distinct entities linked by an explicit, guarded activation process.
 
 ## Context
@@ -15,7 +15,7 @@ A proposal represents a funding request and contains preparation, reviews, appro
 
 ## Decision and rationale
 
-Activation is an explicit business operation. It confirms a favorable sponsor decision, identifies the exact proposal version that forms the basis, validates required activation information, creates the project, links it to the originating proposal/opportunity, records actor and time, and creates audit/notification events. Missing prerequisites leave the proposal/project unactivated.
+Activation is an explicit business operation. The current prototype records a synthetic sponsor decision against the verified submitted version; activation requires the latest decision to be `AWARDED` for that exact version, stores it as `accepted_version_id`, creates a distinct project, and records actor/time plus an audit event. Missing prerequisites leave the proposal/project unactivated. Real sponsor evidence, richer award fields, and production decision integration remain pending.
 
 Keep proposal reviews, decision, and document history in the proposal domain. The project references the originating proposal and accepted version; copy only data required for independent project operations. Preserve original approved values explicitly when operational values later change. Do not infer accepted version from “latest uploaded.”
 

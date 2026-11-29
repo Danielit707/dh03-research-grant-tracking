@@ -14,6 +14,7 @@ This directory is the structured architecture package for DH-03. The source prop
 | [design/](design/) | Domain/data, lifecycle/runtime, interface, and security contracts |
 | [project-status.md](project-status.md) | Open questions, risks, assumptions, and backlog |
 | [traceability.md](traceability.md) | Requirement-to-architecture mapping |
+| [capability-status.md](capability-status.md) | Implementado/Simulado/Diseñado/Pendiente status for every US-001–US-049 and CR-03 capability |
 | [../impact-analysis.md](../impact-analysis.md) | CR-03 impact, feedback disposition, and capability status |
 | [adr/AD-08-scoped-partner-document-sharing.md](adr/AD-08-scoped-partner-document-sharing.md) | Institution-scoped partner sharing decision and trade-offs |
 | [component-and-interface-view.md](views/component-and-interface-view.md) | CR-03 runtime components and HTTP interfaces |

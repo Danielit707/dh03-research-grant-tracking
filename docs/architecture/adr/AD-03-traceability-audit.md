@@ -21,6 +21,8 @@ Audit events are append-only through ordinary application functionality: no norm
 
 CR-03 adds a separate `partner_access_events` log for `document.listed`, `document.downloaded`, and `document.denied`, including partner, document, grant (when applicable), outcome, and occurrence time. A denied download is committed before the service returns a not-found response, avoiding disclosure while retaining an access record.
 
+Project deliverables use `project_deliverable_versions` for immutable file metadata and `project_deliverable_access_events` for exact-version partner listings, downloads, and denials. Award decisions name the verified submitted version, and activation records that version plus an actor-attributed `project.activated` audit event.
+
 ## Consequences and validation
 
 History supports accountability and reconstruction but requires storage, retention/deletion policy, event classification, and access rules. Verify that a later upload cannot alter an earlier version and that a prior submission resolves to its exact stored content/hash. Retention and tamper-evidence requirements remain open.

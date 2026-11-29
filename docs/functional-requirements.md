@@ -13,6 +13,8 @@ These incremental requirements extend the E3 proposal/document workflow without 
 | CR03-05 | An authorized institutional user can revoke a grant, after which partner listing/download is denied. | Revocation retains the grant history and takes effect on the next authorization check. |
 | CR03-06 | Partner access successes and denials are attributable and recorded. | `partner_access_events` stores list, download, and denied-download outcomes without logging tokens or document contents. |
 | CR03-07 | Adding partner collaboration does not break E3 proposal submission, permissions, or historical records. | Additive schema initialization preserves E3 proposal/audit/membership rows and keeps pre-existing account-scoped grants account-scoped. |
+| CR03-08 | A funded project can be activated only after an assigned coordinator records an award decision for the exact verified, submitted proposal version. | Missing, superseded, non-award, or mismatched-version decisions block activation; the accepted version and activation actor/time are retained. |
+| CR03-09 | Project deliverable files have their own immutable versions and can be shared/revoked one version at a time with an active partner institution. | Partners see only explicitly granted deliverable versions and safe project/deliverable metadata; an uploaded later version receives no inherited grant. |
 
 ## Executive Summary
 

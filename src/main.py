@@ -3,7 +3,7 @@ from datetime import date
 import os
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -37,8 +37,11 @@ class UploadSizeLimitMiddleware:
         self.app = app
 
     async def __call__(self, scope, receive, send):
+        request_path = scope.get("path", "")
         is_document_upload = (scope["type"] == "http" and scope.get("method") == "POST"
-                              and "/documents/" in scope.get("path", ""))
+                              and ("/documents/" in request_path
+                                   or request_path.endswith("/deliverable-files")
+                                   or ("/project-deliverables/" in request_path and request_path.endswith("/versions"))))
         if not is_document_upload:
             await self.app(scope, receive, send)
             return
@@ -108,6 +111,13 @@ class ActivateProjectInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     proposal_id: str = Field(min_length=1)
 
+class SponsorDecisionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    proposal_id: str = Field(min_length=1)
+    proposal_version_id: str = Field(min_length=1)
+    outcome: str
+    notes: str = Field(default="", max_length=2000)
+
 class ProjectDeliverableInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     document_id: str = Field(min_length=1)
@@ -125,7 +135,7 @@ def create_app(database_path: str | Path | None = None,
     document_store = LocalDocumentStore(upload_root)
     service = ProposalService(database, document_store)
     sharing_service = PartnerSharingService(database, document_store)
-    project_service = ProjectService(database)
+    project_service = ProjectService(database, document_store)
     identity_tokens = token_subjects if token_subjects is not None else DEMO_TOKEN_SUBJECTS
     partner_identity_tokens = partner_token_subjects if partner_token_subjects is not None else DEMO_PARTNER_TOKEN_SUBJECTS
 
@@ -236,6 +246,12 @@ def create_app(database_path: str | Path | None = None,
     def activate_project(request: ActivateProjectInput, principal: Principal = Depends(current_principal)) -> dict:
         return project_service.activate(principal, request.proposal_id)
 
+    @app.post("/proposals/sponsor-decision", status_code=201)
+    def record_sponsor_decision(request: SponsorDecisionInput,
+                                principal: Principal = Depends(current_principal)) -> dict:
+        return project_service.record_sponsor_decision(principal, request.proposal_id,
+            request.proposal_version_id, request.outcome, request.notes)
+
     @app.get("/projects")
     def list_projects(principal: Principal = Depends(current_principal)) -> list[dict]:
         return project_service.list_projects(principal)
@@ -246,10 +262,55 @@ def create_app(database_path: str | Path | None = None,
         return project_service.add_deliverable(principal, project_id, request.document_id,
                                                request.title, request.due_date)
 
+    @app.get("/projects/{project_id}/deliverables")
+    def list_project_deliverables(project_id: str, principal: Principal = Depends(current_principal)) -> list[dict]:
+        return project_service.list_deliverables(principal, project_id)
+
+    @app.post("/projects/{project_id}/deliverable-files", status_code=201)
+    def create_project_deliverable_file(project_id: str, title: str = Form(..., min_length=1, max_length=200),
+            due_date: date | None = Form(default=None), file: UploadFile = File(...),
+            principal: Principal = Depends(current_principal)) -> dict:
+        return project_service.create_deliverable_file(principal, project_id, title, due_date,
+                                                       file.file, file.filename)
+
+    @app.post("/project-deliverables/{deliverable_id}/versions", status_code=201)
+    def upload_project_deliverable_version(deliverable_id: str, file: UploadFile = File(...),
+            principal: Principal = Depends(current_principal)) -> dict:
+        return project_service.upload_deliverable_version(principal, deliverable_id, file.file, file.filename)
+
+    @app.get("/project-deliverable-versions/{version_id}/download")
+    def download_project_deliverable_for_member(version_id: str,
+            principal: Principal = Depends(current_principal)) -> FileResponse:
+        path, filename = project_service.get_deliverable_download(principal, version_id)
+        return FileResponse(path, media_type="application/octet-stream", filename=filename,
+                            headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+
+    @app.post("/project-deliverable-versions/{version_id}/shares", status_code=201)
+    def share_project_deliverable(version_id: str, request: ShareDocumentInput,
+            principal: Principal = Depends(current_principal)) -> dict:
+        return sharing_service.share_project_deliverable(principal, version_id,
+                                                         request.partner_institution_id)
+
+    @app.delete("/project-deliverable-shares/{grant_id}")
+    def revoke_project_deliverable_share(grant_id: str,
+            principal: Principal = Depends(current_principal)) -> dict:
+        return sharing_service.revoke_project_deliverable_share(principal, grant_id)
+
     # External partner routes use a separate token map and never accept proposal IDs or internal notes.
     @app.get("/partner/documents")
     def list_partner_documents(partner: PartnerPrincipal = Depends(current_partner)) -> list[dict]:
         return sharing_service.list_partner_documents(partner)
+
+    @app.get("/partner/deliverables")
+    def list_partner_project_deliverables(partner: PartnerPrincipal = Depends(current_partner)) -> list[dict]:
+        return sharing_service.list_partner_project_deliverables(partner)
+
+    @app.get("/partner/deliverables/{version_id}/download")
+    def download_shared_project_deliverable(version_id: str,
+            partner: PartnerPrincipal = Depends(current_partner)) -> FileResponse:
+        path, filename = sharing_service.get_partner_project_deliverable_download(partner, version_id)
+        return FileResponse(path, media_type="application/octet-stream", filename=filename,
+                            headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 
     @app.get("/partner/documents/{document_id}/download")
     def download_shared_document(document_id: str, partner: PartnerPrincipal = Depends(current_partner)) -> FileResponse:

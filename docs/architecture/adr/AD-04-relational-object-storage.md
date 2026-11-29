@@ -15,7 +15,7 @@ Users need structured relationships among people, proposals, decisions, projects
 
 ## Decision and rationale
 
-CR-03 maintains this decision: `institutions`, `partner_accounts`, `document_share_grants`, and `partner_access_events` are additive relational records in the existing SQLite demo database; document bytes continue to use the existing private local document store. No migration rewrites proposal, version, membership, or audit records for CR-03.
+CR-03 maintains this decision: partner, sponsor-decision, funded-project, deliverable-version, grant, and access-event metadata are relational records in the SQLite demo database. Proposal and project-deliverable PDF bytes use the private local document store. Additive initialization preserves proposal, version, membership, and audit records and migrates legacy account-scoped grants without widening them.
 
 Use a relational database for entities, relationships, state, and metadata. PostgreSQL is the proposed initial candidate, not a confirmed institutional standard. Store file contents in object storage and reference them from immutable document-version records. Select a specific object-storage provider only after reviewing access controls, versioning, cost, retrieval, retention, and archival characteristics; do not assume a specific AWS tier.
 

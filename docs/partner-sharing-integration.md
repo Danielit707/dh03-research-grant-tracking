@@ -1,6 +1,6 @@
 # CR-03 Partner Sharing Integration
 
-CR-03 extends the proposal-document flow with institution-scoped, revocable shares. It does not give partners access to a proposal, internal review notes, or project records.
+CR-03 supports institution-scoped, revocable shares for proposal documents and independently uploaded project-deliverable versions. Partner access never grants proposal-wide or internal-review access; project/deliverable metadata is returned only for an explicitly shared file.
 
 ## Demo identities and data
 
@@ -13,17 +13,21 @@ These are synthetic local demo credentials and identifiers. Partner credentials 
 
 ## Routes
 
-- `POST /documents/{document_id}/shares` — institutional PI or assigned coordinator; JSON body `{"partner_institution_id":"demo-institution-north"}`.
-- `DELETE /shares/{grant_id}` — the authorized institutional PI or assigned coordinator revokes a grant.
-- `GET /partner/documents` — partner account lists documents actively shared with its institution.
-- `GET /partner/documents/{document_id}/download` — partner downloads one actively shared document.
+- `POST /documents/{document_id}/shares` and `DELETE /shares/{grant_id}` share/revoke one proposal document.
+- `GET /partner/documents` and `GET /partner/documents/{document_id}/download` list/download proposal files with active grants.
+- `POST /proposals/sponsor-decision` records a synthetic coordinator-entered sponsor outcome against the verified submitted version.
+- `POST /projects/activate` activates only when the latest decision is `AWARDED` for that exact submitted version.
+- `POST /projects/{project_id}/deliverable-files` and `POST /project-deliverables/{deliverable_id}/versions` upload independent project PDF files and immutable versions.
+- Project members list files through `GET /projects/{project_id}/deliverables` and download an authorized version through `GET /project-deliverable-versions/{version_id}/download`.
+- `POST /project-deliverable-versions/{version_id}/shares` and `DELETE /project-deliverable-shares/{grant_id}` share/revoke one exact project-file version.
+- `GET /partner/deliverables` and `GET /partner/deliverables/{version_id}/download` list/download only explicitly shared project files.
 
-The share stores one `document_id`, its owning `proposal_id`, the target `institution_id`, an audience-anchor `partner_account_id`, `share_scope`, the `granted_by` user, and grant/revocation timestamps. New grants use `share_scope='INSTITUTION'`, so active accounts at the target institution may use them. Historic account-scoped grants are migrated as `share_scope='ACCOUNT'` so migration does not widen existing access.
+New proposal-document grants use `share_scope='INSTITUTION'`; historical account-scoped grants remain `ACCOUNT`. Project-file grants name the exact immutable version and do not carry forward when a new version is uploaded. Partner responses omit proposal IDs, internal notes, and storage paths.
 
-Unknown and unshared document requests both return `404 document_not_shared`. Denied download events commit to `partner_access_events`; successful listing and download events record the partner account, document, grant, outcome, and timestamp. The partner response omits proposal IDs, internal notes, and storage paths.
+Document accesses are recorded in `partner_access_events`; project-file accesses are recorded in `project_deliverable_access_events`. Both logs record the partner, resource, grant when applicable, outcome, and timestamp. Unknown or unshared downloads return 404 and record a denial.
 
-## Verification
+## Verification and demo boundary
 
-Automated scenarios and their exact rule-to-test mapping are in [CR-03 traceability](architecture/traceability.md#cr-03-rules). Follow the clean setup in the root [README](../README.md), then run `python -m pytest -q tests/test_partner_sharing.py` and `.\test.ps1`. Evidence logs are under [docs/evidence](evidence/).
+The rule-to-test mapping is in [CR-03 traceability](architecture/traceability.md#cr-03-rules). Follow the clean setup in the root [README](../README.md), then run `python -m pytest -q tests/test_partner_sharing.py` and `python -m pytest -q`.
 
-The current prototype shares existing proposal documents as deliverables. It has no funded-project record or project-specific deliverable model; that capability remains pending rather than exposing project data implicitly.
+The sponsor decision is a synthetic local coordinator entry, not sponsor integration or external award evidence. Project and partner controls are API-only; the browser UI remains focused on E3 proposal workflows. Production identity/storage remain pending.

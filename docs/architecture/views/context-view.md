@@ -28,4 +28,4 @@ flowchart LR
 - Sponsor APIs are shown as external context but real portal submission is out of scope; integration is simulated in the initial academic scope.
 - Email delivery is external and asynchronous; temporary failure must not roll back the business operation.
 - Users and resource visibility are governed by server-side policies in [AD-02](../adr/AD-02-identity-authorization.md).
-- External partners are separate principals, not institutional users. The current CR-03 scope grants access only to individually shared proposal documents; it does not expose proposal records, internal verification notes, or funded-project resources.
+- External partners are separate principals, not institutional users. CR-03 grants access only to individually shared proposal documents or exact project-deliverable versions. Partner routes return safe project/deliverable metadata for granted files; they do not expose proposal records or internal verification notes.

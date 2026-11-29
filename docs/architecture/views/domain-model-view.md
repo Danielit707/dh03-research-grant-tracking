@@ -33,6 +33,24 @@ classDiagram
         +DateTime activatedAt
         +VersionId acceptedProposalVersionId
     }
+    class SponsorDecision {
+        +DecisionId id
+        +ProposalVersionId proposalVersionId
+        +DecisionOutcome outcome
+        +DateTime recordedAt
+    }
+    class ProjectDeliverable {
+        +DeliverableId id
+        +String title
+        +Date dueDate
+    }
+    class ProjectDeliverableVersion {
+        +VersionId id
+        +int sequence
+        +StorageReference objectRef
+        +ContentHash hash
+        +DateTime uploadedAt
+    }
     class AuditLog {
         +AuditEventId id
         +String eventType
@@ -71,11 +89,22 @@ classDiagram
         +String outcome
         +DateTime occurredAt
     }
+    class ProjectDeliverableShareGrant {
+        +String id
+        +String institutionId
+        +DateTime grantedAt
+        +DateTime revokedAt
+    }
 
     Proposal "1" --> "1..*" ProposalVersion : has immutable versions
     Proposal "1" --> "0..*" ProposalDocument : has uploaded documents
     Proposal "1" --> "0..1" FundedProject : origin of (activation)
     FundedProject "1" --> "1" ProposalVersion : accepted basis
+    Proposal "1" --> "0..*" SponsorDecision : sponsor outcomes
+    SponsorDecision "*" --> "1" ProposalVersion : exact decision basis
+    FundedProject "1" --> "0..*" ProjectDeliverable : tracks
+    ProjectDeliverable "1" --> "1..*" ProjectDeliverableVersion : immutable file versions
+    ProjectDeliverableVersion "1" --> "0..*" ProjectDeliverableShareGrant : exact-version grants
     User "1" --> "0..*" Proposal : owns / participates
     User "1" --> "0..*" AuditLog : actor
     User "1" --> "0..*" NotificationEvent : recipient (policy-derived)
@@ -94,4 +123,4 @@ classDiagram
 
 ## Interpretation
 
-The E3/project lifecycle entities remain conceptual. CR-03 entities match `institutions`, `partner_accounts`, `document_share_grants`, and `partner_access_events` in `src/partner_schema.sql`. `DocumentShareGrant.documentId` refers to one uploaded `proposal_documents` record; it does not grant access to the surrounding proposal or a funded project. The accepted project version remains explicit and must not be inferred from recency. See [domain and data contracts](../design/domain-and-data.md).
+The model includes the E3 proposal lifecycle and the CR-03 project-sharing extension. `SponsorDecision` and `FundedProject.acceptedProposalVersionId` retain the award basis; `ProjectDeliverableVersion` has independent private bytes and version-scoped grants. The separate proposal-document grant still refers to one `proposal_documents` record and does not grant access to its surrounding proposal. See [domain and data contracts](../design/domain-and-data.md).

@@ -2,7 +2,7 @@
 
 ## Current architecture status
 
-The contents of this architecture package describe a **proposed architectural baseline** derived from Nicolás's draft and existing project requirements. The package does not establish that a design has been implemented, an integration configured, or a PoC passed. All four priority PoCs are **NOT EXECUTED**.
+This architecture package preserves the proposed baseline from the source draft and records implementation evidence separately. The full institutional/production PoCs are not all complete: PoC-01, PoC-02, and PoC-04 remain not executed; PoC-03 has a partial synthetic local application test. See [validation findings](validation/findings.md) and the user-story-level [capability status](capability-status.md).
 
 ## Open decisions and evidence
 

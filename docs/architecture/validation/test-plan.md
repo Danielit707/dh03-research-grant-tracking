@@ -2,7 +2,7 @@
 
 ## Execution status
 
-**All PoCs below: STATUS: NOT EXECUTED.** These are test specifications from the architecture proposal, not implementation evidence or claims that a working environment currently exists. Record environment, build/commit, test data, actual results, defects, and evidence links before changing a status.
+PoC-01, PoC-02, and PoC-04 remain **NOT EXECUTED**. PoC-03 has a **PARTIAL local application test** for synthetic sponsor decision, exact-version activation, and audit; the full proposed PoC remains incomplete because sponsor evidence/integration and a production environment are not available. See [validation findings](findings.md#findings-register) and [CR-03 run evidence](../../evidence/cr03-test-run.md).
 
 This status applies to the four original architecture PoCs listed below. CR-03 application tests are a separate, completed local validation; see [validation finding VAL-06](findings.md#findings-register) and [the run log](../../evidence/cr03-test-run.md).
 
@@ -15,7 +15,7 @@ This status applies to the four original architecture PoCs listed below. CR-03 a
 
 ## PoC 1 — Resource-Based Access Control
 
-- **STATUS: NOT EXECUTED**
+- **STATUS: NOT EXECUTED as the full architecture PoC; selected local authorization tests exist**
 - **Objective:** Demonstrate that authorization denies access to unrelated restricted proposals.
 - **Setup:** Create two authenticated PI identities and separate restricted proposals with no shared authorized relationship. Configure the candidate authorization policy.
 - **Steps:** Authenticate as PI-A; request PI-B's proposal through its normal API and a direct identifier/URL; attempt a document download and a list/search path that could reveal it.
@@ -41,7 +41,7 @@ This status applies to the four original architecture PoCs listed below. CR-03 a
 
 ## PoC 3 — Proposal-to-Project Activation
 
-- **STATUS: NOT EXECUTED**
+- **STATUS: PARTIAL — local synthetic application integration; full PoC not executed**
 - **Objective:** Demonstrate separate project creation with an auditable link to the accepted proposal version.
 - **Setup:** Create a proposal with at least two versions and a favorable sponsor decision explicitly associated with one selected version.
 - **Steps:** Attempt activation with missing prerequisites; then supply all approved activation fields and activate using the selected version.

@@ -290,7 +290,7 @@ def test_legacy_account_grants_migrate_without_widening_to_the_whole_institution
     assert colleague_listing.json() == []
 
 
-def test_verified_award_becomes_project_deliverable_shared_only_with_partner(client, auth):
+def test_verified_award_becomes_project_deliverable_shared_only_with_partner(client, auth, database):
     proposal, documents = create_uploaded_proposal(client, auth)
     submitted = client.post(f"/proposals/{proposal['id']}/submit", headers=auth(), json={"expected_version": 0})
     assert submitted.status_code == 200, submitted.text
@@ -300,10 +300,43 @@ def test_verified_award_becomes_project_deliverable_shared_only_with_partner(cli
                           headers=auth("demo-coordinator"), json={"status": "COMPLETE", "notes": "Synthetic review complete"})
     assert verified.status_code == 200, verified.text
 
+    no_award = client.post("/projects/activate", headers=auth("demo-coordinator"), json={"proposal_id": proposal["id"]})
+    assert no_award.status_code == 409
+    verified_proposal = client.get(f"/proposals/{proposal['id']}", headers=auth("demo-coordinator")).json()
+    wrong_version = client.post("/proposals/sponsor-decision", headers=auth("demo-coordinator"), json={
+        "proposal_id": proposal["id"], "proposal_version_id": "not-the-submitted-version",
+        "outcome": "AWARDED", "notes": "Must be rejected",
+    })
+    assert wrong_version.status_code == 409
+    decision = client.post("/proposals/sponsor-decision", headers=auth("demo-coordinator"), json={
+        "proposal_id": proposal["id"], "proposal_version_id": verified_proposal["submitted_version_id"],
+        "outcome": "AWARDED", "notes": "Synthetic sponsor award for integration testing",
+    })
+    assert decision.status_code == 201, decision.text
+    later_decision = client.post("/proposals/sponsor-decision", headers=auth("demo-coordinator"), json={
+        "proposal_id": proposal["id"], "proposal_version_id": verified_proposal["submitted_version_id"],
+        "outcome": "DECLINED", "notes": "A later decision supersedes the earlier award",
+    })
+    assert later_decision.status_code == 201, later_decision.text
+    superseded_award = client.post("/projects/activate", headers=auth("demo-coordinator"), json={"proposal_id": proposal["id"]})
+    assert superseded_award.status_code == 409
+    current_award = client.post("/proposals/sponsor-decision", headers=auth("demo-coordinator"), json={
+        "proposal_id": proposal["id"], "proposal_version_id": verified_proposal["submitted_version_id"],
+        "outcome": "AWARDED", "notes": "Final synthetic award",
+    })
+    assert current_award.status_code == 201, current_award.text
+
     activated = client.post("/projects/activate", headers=auth("demo-coordinator"), json={"proposal_id": proposal["id"]})
     assert activated.status_code == 201, activated.text
     project = activated.json()
     assert project["status"] == "ACTIVE"
+    with database.read() as connection:
+        stored_project = connection.execute("SELECT accepted_version_id FROM funded_projects WHERE id=?",
+                                            (project["project_id"],)).fetchone()
+        activation_event = connection.execute("SELECT event_type FROM audit_events WHERE entity_id=?",
+                                              (project["project_id"],)).fetchone()
+    assert stored_project["accepted_version_id"] == verified_proposal["submitted_version_id"]
+    assert activation_event["event_type"] == "project.activated"
     listed_projects = client.get("/projects", headers=auth())
     assert any(row["project_id"] == project["project_id"] for row in listed_projects.json())
 
@@ -323,3 +356,65 @@ def test_verified_award_becomes_project_deliverable_shared_only_with_partner(cli
     assert client.get(f"/partner/documents/{documents[0]['id']}/download", headers=PARTNER_AUTH).status_code == 200
     assert client.delete(f"/shares/{grant['grant_id']}", headers=auth()).status_code == 200
     assert client.get("/partner/documents", headers=PARTNER_AUTH).json() == []
+
+
+def test_project_deliverable_has_independent_versions_and_explicit_partner_grant(client, auth, database):
+    proposal, documents = create_uploaded_proposal(client, auth)
+    submitted = client.post(f"/proposals/{proposal['id']}/submit", headers=auth(), json={"expected_version": 0})
+    assert submitted.status_code == 200, submitted.text
+    assigned = client.post(f"/proposals/{proposal['id']}/coordinator-assignment", headers=auth("demo-coordinator"))
+    assert assigned.status_code == 201, assigned.text
+    verified = client.put(f"/proposals/{proposal['id']}/document-verification",
+                          headers=auth("demo-coordinator"), json={"status": "COMPLETE", "notes": "Synthetic review complete"})
+    assert verified.status_code == 200, verified.text
+    version_id = client.get(f"/proposals/{proposal['id']}", headers=auth("demo-coordinator")).json()["submitted_version_id"]
+    award = client.post("/proposals/sponsor-decision", headers=auth("demo-coordinator"), json={
+        "proposal_id": proposal["id"], "proposal_version_id": version_id,
+        "outcome": "AWARDED", "notes": "Synthetic award",
+    })
+    assert award.status_code == 201, award.text
+    project = client.post("/projects/activate", headers=auth("demo-coordinator"), json={"proposal_id": proposal["id"]})
+    assert project.status_code == 201, project.text
+    project_id = project.json()["project_id"]
+
+    decision = client.post("/proposals/sponsor-decision", headers=auth("demo-coordinator"), json={
+        "proposal_id": proposal["id"], "proposal_version_id": version_id, "outcome": "AWARDED", "notes": "Synthetic award"})
+    assert decision.status_code == 409
+
+    first = client.post(f"/projects/{project_id}/deliverable-files", headers=auth(),
+        data={"title": "Annual findings report", "due_date": (date.today() + timedelta(days=60)).isoformat()},
+        files={"file": ("report-v1.pdf", PDF_BYTES, "application/pdf")})
+    assert first.status_code == 201, first.text
+    deliverable_id = first.json()["deliverable_id"]
+    second = client.post(f"/project-deliverables/{deliverable_id}/versions", headers=auth(),
+        files={"file": ("report-v2.pdf", PDF_BYTES + b"%rev2", "application/pdf")})
+    assert second.status_code == 201, second.text
+    assert second.json()["version"] == 2
+    assert len(client.get(f"/projects/{project_id}/deliverables", headers=auth()).json()) == 2
+    own_download = client.get(f"/project-deliverable-versions/{first.json()['version_id']}/download", headers=auth())
+    assert own_download.status_code == 200 and own_download.content == PDF_BYTES
+    other_pi_download = client.get(f"/project-deliverable-versions/{first.json()['version_id']}/download",
+                                   headers=auth("demo-pi-bob"))
+    assert other_pi_download.status_code == 403
+
+    share = client.post(f"/project-deliverable-versions/{first.json()['version_id']}/shares",
+        headers=auth(), json={"partner_institution_id": "demo-institution-north"})
+    assert share.status_code == 201, share.text
+    partner_list = client.get("/partner/deliverables", headers=PARTNER_AUTH)
+    assert partner_list.status_code == 200
+    assert len(partner_list.json()) == 1
+    item = partner_list.json()[0]
+    assert item["deliverable_id"] == deliverable_id
+    assert item["version"] == 1
+    assert "proposal_id" not in item and "internal_notes" not in item
+    download = client.get(f"/partner/deliverables/{item['version_id']}/download", headers=PARTNER_AUTH)
+    assert download.status_code == 200
+    assert download.content == PDF_BYTES
+    denied = client.get(f"/partner/deliverables/{second.json()['version_id']}/download", headers=PARTNER_AUTH)
+    assert denied.status_code == 404
+    assert client.delete(f"/project-deliverable-shares/{share.json()['grant_id']}", headers=auth()).status_code == 200
+    assert client.get("/partner/deliverables", headers=PARTNER_AUTH).json() == []
+    with database.read() as connection:
+        events = [row[0] for row in connection.execute("SELECT event_type FROM project_deliverable_access_events")]
+    assert "deliverable.downloaded" in events
+    assert "deliverable.denied" in events

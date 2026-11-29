@@ -74,6 +74,9 @@ class Database:
                     connection.execute("PRAGMA foreign_keys = ON")
             partner_schema = Path(__file__).with_name("partner_schema.sql")
             connection.executescript(partner_schema.read_text(encoding="utf-8"))
+            project_columns = {row["name"] for row in connection.execute("PRAGMA table_info(funded_projects)")}
+            if "accepted_version_id" not in project_columns:
+                connection.execute("ALTER TABLE funded_projects ADD COLUMN accepted_version_id TEXT REFERENCES proposal_versions(id)")
             grant_columns = {row["name"] for row in connection.execute("PRAGMA table_info(document_share_grants)")}
             if "institution_id" not in grant_columns:
                 # E3/early CR-03 databases targeted one partner account. Preserve those
