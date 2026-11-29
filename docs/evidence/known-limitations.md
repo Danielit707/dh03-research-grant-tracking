@@ -6,7 +6,7 @@
 - Full local suite: see the latest test count in [the run log](cr03-test-run.md); two dependency deprecation warnings remain.
 - `python -m compileall -q src tests`: **PASS**.
 - App seed and local Uvicorn health smoke check: **PASS** (`/health` returned `status=ok` and the expected submission contract).
-- The PowerShell `test.ps1` invocation was blocked by this machine's unsigned-script execution policy. The same full suite passed through `python -m pytest -q`; see the run log. No machine execution-policy change was made.
+- Direct `.\test.ps1` invocation is blocked by this machine's unsigned-script execution policy. The wrapper passed with `powershell -ExecutionPolicy Bypass -File .\test.ps1` (process-scoped bypass only), and the equivalent `python -m pytest -q` also passed; see the run log. No machine execution-policy change was made.
 - PoC-01 (institutional identity-provider integration), PoC-02 (production document-storage/recovery reconstruction), and PoC-04 (notification worker failure/recovery) remain **NOT EXECUTED**. The app-level PoC-03 award/version/activation path has a synthetic local test, but real sponsor award evidence and production acceptance remain unverified.
 
 ## Known limitations

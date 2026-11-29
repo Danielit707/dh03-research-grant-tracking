@@ -7,6 +7,14 @@ from src.main import DEMO_TOKEN_SUBJECTS, create_app
 PDF = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF"
 
 
+def test_both_browser_workspaces_serve_without_missing_static_assets(client):
+    home = client.get("/")
+    workspace = client.get("/workspace")
+    assert home.status_code == 200 and "Research Project and Grant Tracking System" in home.text
+    assert workspace.status_code == 200 and "Seguimiento de proyectos" in workspace.text
+    assert "/assets/fonts/" not in home.text and "/assets/fonts/" not in workspace.text
+
+
 def _active_project(client, auth):
     proposal = client.post("/proposals", headers=auth(), json={
         "opportunity_id": "opp-horizon-2027", "title": "Lifecycle demo", "abstract": "Synthetic lifecycle test"
@@ -101,9 +109,16 @@ def test_project_monitoring_change_control_and_closure(client, auth):
     assert rereview.status_code == 200
     ready = client.get(f"/projects/{project_id}/closure-readiness", headers=auth()).json()
     assert ready["ready"] is True
+    assigned_stakeholder = client.post(f"/projects/{project_id}/members", headers=auth("demo-coordinator"),
+                                       json={"user_id": "user-project-stakeholder"})
+    assert assigned_stakeholder.status_code == 201
     closed = client.post(f"/projects/{project_id}/close", headers=auth("demo-coordinator"), json={"notes": "All outputs accepted"})
     assert closed.status_code == 200, closed.text
     assert closed.json()["status"] == "CLOSED"
+    assert client.patch(f"/project-milestones/{milestone.json()['id']}", headers=auth(),
+                        json={"status": "PLANNED"}).status_code == 409
+    assert client.delete(f"/projects/{project_id}/members/user-project-stakeholder",
+                         headers=auth("demo-coordinator")).status_code == 409
     history = client.get(f"/projects/{project_id}/history", headers=auth()).json()
     assert any(item["event_type"] == "project.closed" for item in history)
     report = client.get("/projects/report", headers=auth("demo-coordinator"))
@@ -352,16 +367,22 @@ def test_non_finite_requested_amount_is_rejected(client, auth):
 
 
 def test_opportunity_registration_search_and_document_version_history(client, auth):
-    forbidden = client.post("/opportunities", headers=auth(), json={
-        "title": "Community Science Pilot", "description": "Local synthetic call",
-        "sponsor": "Community Research Fund", "deadline": (date.today() + timedelta(days=30)).isoformat()
+    forbidden = client.post("/opportunities", headers=auth("demo-finance-reviewer"), json={
+        "title": "Unauthorized call", "description": "Not permitted", "sponsor": "Test",
+        "deadline": (date.today() + timedelta(days=30)).isoformat()
     })
     assert forbidden.status_code == 403
-    opportunity = client.post("/opportunities", headers=auth("demo-coordinator"), json={
+    opportunity = client.post("/opportunities", headers=auth(), json={
         "title": "Community Science Pilot", "description": "Local synthetic call",
         "sponsor": "Community Research Fund", "deadline": (date.today() + timedelta(days=30)).isoformat()
     })
     assert opportunity.status_code == 201, opportunity.text
+    assert opportunity.json()["created_by"] == "user-alice"
+    coordinator_call = client.post("/opportunities", headers=auth("demo-coordinator"), json={
+        "title": "Coordinator Research Call", "description": "Local synthetic call",
+        "sponsor": "Community Research Fund", "deadline": (date.today() + timedelta(days=30)).isoformat()
+    })
+    assert coordinator_call.status_code == 201
     proposal = client.post("/proposals", headers=auth(), json={
         "opportunity_id": opportunity.json()["id"], "title": "Community Water Study", "abstract": "Research"
     }).json()

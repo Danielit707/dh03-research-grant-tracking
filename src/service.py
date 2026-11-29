@@ -53,7 +53,7 @@ class ProposalService:
     def create_opportunity(self, principal: Principal, title: str, description: str,
                            sponsor: str, deadline: date, requires_academic_review: bool = False,
                            requires_ethics_review: bool = False) -> dict[str, Any]:
-        require_role(principal, "RESEARCH_OFFICE_COORDINATOR")
+        require_role(principal, "PI", "RESEARCH_OFFICE_COORDINATOR")
         if not title.strip() or not sponsor.strip() or deadline < date.today():
             raise DomainError("invalid_opportunity", "Title and sponsor are required and the deadline must be current or future", 422)
         opportunity_id, now = str(uuid.uuid4()), _now()

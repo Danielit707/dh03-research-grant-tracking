@@ -75,7 +75,7 @@ class ProjectLifecycleService:
             milestone = db.execute("SELECT project_id FROM project_milestones WHERE id=?", (milestone_id,)).fetchone()
             if not milestone:
                 raise DomainError("milestone_not_found", "Milestone was not found", 404)
-            self._member(db, milestone["project_id"], principal)
+            self._member(db, milestone["project_id"], principal, active=True)
             db.execute("UPDATE project_milestones SET status=?,completed_at=? WHERE id=?",
                        (status, now if status == "COMPLETED" else None, milestone_id))
             self._event(db, milestone["project_id"], principal, "milestone.status_changed", "Milestone",
@@ -301,9 +301,11 @@ class ProjectLifecycleService:
         require_role(principal, "RESEARCH_OFFICE_COORDINATOR")
         now = _now()
         with self.database.transaction() as db:
-            project = db.execute("SELECT proposal_id FROM funded_projects WHERE id=?",(project_id,)).fetchone()
+            project = db.execute("SELECT proposal_id,status FROM funded_projects WHERE id=?",(project_id,)).fetchone()
             if project is None:
                 raise DomainError("project_not_found","Funded project was not found",404)
+            if project["status"] != "ACTIVE":
+                raise DomainError("project_not_active","Project membership cannot change after closure",409)
             assigned = db.execute("SELECT 1 FROM proposal_memberships WHERE proposal_id=? AND user_id=? AND relationship='ASSIGNED_COORDINATOR'",
                                   (project["proposal_id"],principal.id)).fetchone()
             if assigned is None:

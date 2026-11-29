@@ -30,4 +30,4 @@ Document accesses are recorded in `partner_access_events`; project-file accesses
 
 The rule-to-test mapping is in [CR-03 traceability](architecture/traceability.md#cr-03-rules). Follow the clean setup in the root [README](../README.md), then run `python -m pytest -q tests/test_partner_sharing.py` and `python -m pytest -q`.
 
-The sponsor decision is a synthetic local coordinator entry, not sponsor integration or external award evidence. Project and partner controls are API-only; the browser UI remains focused on E3 proposal workflows. Production identity/storage remain pending.
+The sponsor decision is a synthetic local coordinator entry, not sponsor integration or external award evidence. The browser workspace at `/workspace` exposes project monitoring and partner grant flows alongside the API. Production identity/storage remain pending.

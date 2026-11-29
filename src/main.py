@@ -6,7 +6,6 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, File, Form, Query, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -265,7 +264,6 @@ def create_app(database_path: str | Path | None = None,
     app = FastAPI(title="DH-03 Research Grant Tracking - Partner Sharing",
                   version="1.1.0", lifespan=lifespan)
     app.state.database = database
-    app.mount("/assets", StaticFiles(directory=Path(__file__).with_name("static") / "assets"), name="assets")
     app.add_middleware(UploadSizeLimitMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
 

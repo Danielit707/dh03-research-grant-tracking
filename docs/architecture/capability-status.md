@@ -4,7 +4,7 @@ Status labels describe the local demonstration, not a production deployment: **I
 
 | Stories | Status | Current evidence and boundary |
 |---|---|---|
-| US-001 | Implementado | Coordinator opportunity create/update API; covered in tests/test_project_lifecycle.py. |
+| US-001 | Implementado | Researcher or coordinator opportunity creation API and researcher-visible workspace form; reviewer roles are denied. Covered in tests/test_project_lifecycle.py. |
 | US-002–003 | Implementado | PI proposal creation and draft editing remain available in src/service.py. |
 | US-004–005 | Implementado | Coordinator draft maintenance, proposal search/filter, and project search/filter APIs. |
 | US-006–008, US-010–011, US-018 | Implementado | PDF upload/versioning, completeness checks, coordinator verification, revision request/resubmission, and review-version binding. |
@@ -23,7 +23,7 @@ Status labels describe the local demonstration, not a production deployment: **I
 | US-042–043 | Implementado | Coordinator and Senior Management portfolio report endpoint with summary metrics and project/proposal filters. |
 | US-044–045 | Implementado | Proposal submission/review/sponsor events and project audit history record lifecycle actor/time/resource/outcome. |
 | US-046 | Implementado | Proposal and project search/status filters are exposed in service/API. |
-| US-047–049 | Implementado | Closure readiness gates required milestones/deliverables, open dates/changes, renewed review; closure preserves project/audit history. |
+| US-047–049 | Implementado | Closure readiness gates required milestones/deliverables, open dates/changes, renewed review; closure preserves project/audit history and blocks post-closure milestone/membership edits. |
 | CR03-01–09 | Implementado | Explicit institution-scoped sharing, partner identity separation, version-level grants, revoke, denial auditing, and E3 migration/activation regression. See tests/test_partner_sharing.py. |
 | Browser workspace | Implementado | /workspace provides project, review, reporting, closure, and partner-sharing workflows. |
 

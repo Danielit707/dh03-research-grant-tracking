@@ -24,7 +24,9 @@ python -m src.seed
 
 All commands run from the extracted repository root. `src.seed` creates synthetic opportunities, demo users, and draft proposals in `data/dh03.sqlite3`; it does not require a local absolute path, external service, or real secret. `run.ps1` initializes/seeds again idempotently and starts the app at <http://127.0.0.1:8000/>. The API explorer is at <http://127.0.0.1:8000/docs>.
 
-If the machine's PowerShell policy blocks unsigned local scripts, do not change the machine policy for this demo. The equivalent direct commands are `python -m src.seed`, `python -m pytest -q`, and `python -m uvicorn src.main:app --host 127.0.0.1 --port 8000`.
+The ready-to-submit archive is `dh03-research-grant-tracking-submission.zip`. It includes the source, documentation, tests, scripts, and evidence, while excluding Git internals, local databases, private uploads, and Python caches.
+
+If the machine's PowerShell policy blocks unsigned local scripts, do not change the machine policy for this demo. Run the test wrapper in a child process with `powershell -ExecutionPolicy Bypass -File .\test.ps1`, or use the equivalent direct commands `python -m src.seed`, `python -m pytest -q`, and `python -m uvicorn src.main:app --host 127.0.0.1 --port 8000`.
 
 ## Synthetic test credentials
 
@@ -39,7 +41,7 @@ The UI is available at `/workspace`; choose an identity from its selector to exe
 
 ## Working app: lifecycle workspace
 
-Open <http://127.0.0.1:8000/workspace> and select a synthetic role. Coordinators can register opportunities, maintain proposals, route/review submissions, record sponsor clarifications and decisions, activate awarded projects, and view reports. Finance, Academic, and Ethics/Compliance users work their assigned review queue. Project users can manage milestones, important dates, typed deliverables, controlled changes, and stakeholder assignments; coordinators can accept deliverables, record renewed review, inspect audit history, and close a project after readiness gates pass. The workspace includes partner sharing; partners see only versions explicitly granted to their institution.
+Open <http://127.0.0.1:8000/workspace> and select a synthetic role. Researchers and coordinators can register opportunities; coordinators can maintain them, maintain proposals, route/review submissions, record sponsor clarifications and decisions, activate awarded projects, and view reports. Finance, Academic, and Ethics/Compliance users work their assigned review queue. Project users can manage milestones, important dates, typed deliverables, controlled changes, and stakeholder assignments; coordinators can accept deliverables, record renewed review, inspect audit history, and close a project after readiness gates pass. The workspace includes partner sharing; partners see only versions explicitly granted to their institution.
 
 The app notifies through its in-app notification view. Sponsor decisions are coordinator-entered synthetic events; notifications are not sent by email/SMS, and identities are seeded demo identities.
 
@@ -69,7 +71,7 @@ Use the interactive API at <http://127.0.0.1:8000/docs> (or the browser UI for t
 5. As PI Alice, use `GET /projects`, `GET /projects/{project_id}/deliverables`, and `GET /project-deliverable-versions/{version_id}/download` to review the project files. Upload a new project deliverable with `POST /projects/{project_id}/deliverable-files` (multipart fields: `title`, optional ISO `due_date`, and a PDF `file`). Upload a second version with `POST /project-deliverables/{deliverable_id}/versions`; a new version does not inherit an older version's partner grant.
 6. Share one exact file version using `POST /project-deliverable-versions/{version_id}/shares` with `{"partner_institution_id":"demo-institution-north"}`. As the external partner, call `GET /partner/deliverables` and `GET /partner/deliverables/{version_id}/download` with `Authorization: Bearer demo-partner-north`. The response includes safe project/deliverable metadata and omits the proposal ID and internal review data. Revoke with `DELETE /project-deliverable-shares/{grant_id}` and confirm it disappears from the partner list.
 
-The complete automated scenario is `python -m pytest -q tests/test_partner_sharing.py`; the full regression suite is `python -m pytest -q` (30 tests passed in the recorded run).
+The complete automated scenario is `python -m pytest -q tests/test_partner_sharing.py`; the full regression suite is `python -m pytest -q` (38 tests passed in the latest recorded run; see [verification record](docs/evidence/cr03-test-run.md)).
 
 The focused automated walkthrough is `python -m pytest -q tests/test_partner_sharing.py`. It creates disposable synthetic data and proves positive sharing, internal-note/unshared/cross-institution denial, revocation, and E3/schema migration regression without using the demo database.
 

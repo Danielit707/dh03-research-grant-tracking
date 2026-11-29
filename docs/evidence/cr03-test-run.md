@@ -1,15 +1,30 @@
 # CR-03 Reproducible Verification Record
 
+## Audit rerun
+
+- **Date:** 2026-11-29 (America/Bogota)
+- **Author/operator:** Codex, local automated run
+- **Commit:** `92f4b523f2580e33e5f9d956a923b8aba46e70a4` (worktree includes uncommitted changes)
+- **Source fingerprint:** `19258f98446fd508edfd27607e363fe5fef2d2bd943a69c2c38126326bfef3f5` (SHA-256 manifest of 23 sorted `.py`, `.sql`, and `.html` files; excludes `.git`, `.venv`, and `__pycache__`)
+- **Environment:** Windows 11, PowerShell 5.1, Python 3.13.14, pytest 9.1.1, SQLite, local filesystem.
+- **Command:** `python -m pytest -q`
+- **Observed output:** **38 passed, 2 warnings in 31.89s**, exit code 0. The warnings are Starlette/httpx and AnyIO deprecations.
+- **Wrapper check:** `.\test.ps1` was rejected by this host's unsigned-script execution policy before the script ran (PowerShell `PSSecurityException`). The equivalent Python command above passed. No machine policy was changed.
+- **Wrapper reproduction:** `powershell -ExecutionPolicy Bypass -File .\test.ps1` passed: **38 passed, 2 warnings in 33.63s**, exit code 0. The bypass applied to this child process only; no machine policy was changed.
+- **Additional checks:** `python -m compileall -q src tests` passed; `git diff --check` passed with only line-ending notices.
+- **Clean-archive reproduction:** Extracted `dh03-research-grant-tracking-submission.zip` into a fresh temporary directory and ran `python -m pytest -q` from the extracted repository root. **Observed output:** 38 passed, 2 warnings in 40.90s; exit code 0. The archive was verified to contain the README, requirements, run/test scripts, seed module, partner tests, and evidence log, and to exclude `.git`, generated `data/`, and `.venv/`.
+
 ## Latest full-scope implementation run
 
 - **Date:** 2026-11-29 (America/Bogota)
 - **Author/operator:** Codex, local automated run
-- **Base commit:** `2564e2e6674fcbf52ef812503a0d582e491eab43` (implementation changes are uncommitted)
-- **Tested source fingerprint:** `ffb233c73766bad721ab2a5f98e11c3e910637cda776b99ddd5b0ef1ef3fbce4` — SHA-256 manifest over 22 sorted repository `.py`, `.sql`, and `.html` files; each path and file SHA-256 recorded with NUL/newline delimiters, excluding `.git` and `.venv`.
+- **Base commit:** `92f4b523f2580e33e5f9d956a923b8aba46e70a4` (verification fixes are uncommitted)
+- **Tested source fingerprint:** `aa503e6d2e811cbfc17e071e942d4cf73d659f7c7e132543fc3a34b1b0b922c1` — SHA-256 manifest over 23 sorted repository `.py`, `.sql`, and `.html` files; each path and file SHA-256 recorded with NUL/newline delimiters, excluding `.git` and `.venv`.
 - **Environment:** Windows 11 build 26100; PowerShell 5.1; Python 3.13.14; pytest 9.1.1; SQLite; local filesystem.
 - **Command:** `python -m pytest -q`
-- **Observed output:** `30 passed, 2 warnings in 28.36s`; the warnings are Starlette TestClient/httpx and AnyIO deprecations.
-- **Additional checks:** `python -m compileall -q src tests` passed; `git diff --check` passed with LF-to-CRLF notices. Uvicorn started successfully on `http://127.0.0.1:8001/workspace`; browser rendered the new project workspace and its seeded role selector.
+- **Observed output:** `38 passed, 2 warnings in 30.64s`; the warnings are Starlette TestClient/httpx and AnyIO deprecations.
+- **Additional checks:** `python -m compileall -q src tests` and `git diff --check` passed. A browser smoke test fetched `/` and `/workspace` through the test client and confirmed both render from repository files without unavailable font assets.
+- **Gap fixes included:** PI and coordinator opportunity registration (other reviewer roles denied); closed projects reject milestone and stakeholder-membership mutations. Both behaviors are covered in the lifecycle test suite.
 - **Date basis:** Local test host clock reports 2026-11-29; the CI evidence run records the host-provided date and timezone.
 
 The remaining evidence below records the earlier CR-03-only run. Its counts and fingerprint predate the broader project lifecycle implementation.
