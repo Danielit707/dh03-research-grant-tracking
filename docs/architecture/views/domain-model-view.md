@@ -51,6 +51,32 @@ classDiagram
         +ContentHash hash
         +DateTime uploadedAt
     }
+    class ProjectMilestone {
+        +String id
+        +String title
+        +Date dueDate
+        +String status
+    }
+    class ProjectImportantDate {
+        +String id
+        +String title
+        +Date dueDate
+        +String status
+    }
+    class ProjectChange {
+        +String id
+        +String category
+        +JSON beforeSnapshot
+        +JSON proposedSnapshot
+        +String status
+        +Boolean reviewRequired
+    }
+    class ProjectMembership {
+        +String projectId
+        +String userId
+        +String role
+        +Boolean active
+    }
     class AuditLog {
         +AuditEventId id
         +String eventType
@@ -103,6 +129,10 @@ classDiagram
     Proposal "1" --> "0..*" SponsorDecision : sponsor outcomes
     SponsorDecision "*" --> "1" ProposalVersion : exact decision basis
     FundedProject "1" --> "0..*" ProjectDeliverable : tracks
+    FundedProject "1" --> "0..*" ProjectMilestone : monitors
+    FundedProject "1" --> "0..*" ProjectImportantDate : deadlines
+    FundedProject "1" --> "0..*" ProjectChange : controlled changes
+    FundedProject "1" --> "0..*" ProjectMembership : scoped access
     ProjectDeliverable "1" --> "1..*" ProjectDeliverableVersion : immutable file versions
     ProjectDeliverableVersion "1" --> "0..*" ProjectDeliverableShareGrant : exact-version grants
     User "1" --> "0..*" Proposal : owns / participates

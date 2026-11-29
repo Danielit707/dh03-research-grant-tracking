@@ -1,6 +1,6 @@
 # DH-03 Research Grant Tracking System
 
-DH-03 is a FastAPI application for research opportunity discovery, proposal submission, coordinator document verification, and institution-scoped sharing of selected documents with external partners. The local demonstration uses SQLite, synthetic identities, and private local file storage.
+DH-03 is a FastAPI application for research opportunity registration, proposal review/submission, funded-project monitoring and closure, reporting, audit history, and institution-scoped sharing of selected deliverables with external partners. The local demonstration uses SQLite, synthetic identities, and private local file storage.
 
 ## Repository layout
 
@@ -35,7 +35,13 @@ If the machine's PowerShell policy blocks unsigned local scripts, do not change 
 | Research Office Coordinator | `demo-coordinator` | Claim a submitted proposal and record verification |
 | External partner at North Research Partner | `demo-partner-north` | List/download documents shared with `demo-institution-north` |
 
-The UI uses synthetic institutional identities. CR-03 partner routes use the partner bearer token through the API. These values are demo credentials only; they are not production authentication and the local demo must not be exposed to an untrusted network.
+The UI is available at `/workspace`; choose an identity from its selector to exercise role-based workflows. CR-03 partner routes use the partner bearer token through the API or workspace. These values are demo credentials only; they are not production authentication and the local demo must not be exposed to an untrusted network.
+
+## Working app: lifecycle workspace
+
+Open <http://127.0.0.1:8000/workspace> and select a synthetic role. Coordinators can register opportunities, maintain proposals, route/review submissions, record sponsor clarifications and decisions, activate awarded projects, and view reports. Finance, Academic, and Ethics/Compliance users work their assigned review queue. Project users can manage milestones, important dates, typed deliverables, controlled changes, and stakeholder assignments; coordinators can accept deliverables, record renewed review, inspect audit history, and close a project after readiness gates pass. The workspace includes partner sharing; partners see only versions explicitly granted to their institution.
+
+The app notifies through its in-app notification view. Sponsor decisions are coordinator-entered synthetic events; notifications are not sent by email/SMS, and identities are seeded demo identities.
 
 ## Walkthrough: E3 proposal workflow
 
@@ -63,10 +69,10 @@ Use the interactive API at <http://127.0.0.1:8000/docs> (or the browser UI for t
 5. As PI Alice, use `GET /projects`, `GET /projects/{project_id}/deliverables`, and `GET /project-deliverable-versions/{version_id}/download` to review the project files. Upload a new project deliverable with `POST /projects/{project_id}/deliverable-files` (multipart fields: `title`, optional ISO `due_date`, and a PDF `file`). Upload a second version with `POST /project-deliverables/{deliverable_id}/versions`; a new version does not inherit an older version's partner grant.
 6. Share one exact file version using `POST /project-deliverable-versions/{version_id}/shares` with `{"partner_institution_id":"demo-institution-north"}`. As the external partner, call `GET /partner/deliverables` and `GET /partner/deliverables/{version_id}/download` with `Authorization: Bearer demo-partner-north`. The response includes safe project/deliverable metadata and omits the proposal ID and internal review data. Revoke with `DELETE /project-deliverable-shares/{grant_id}` and confirm it disappears from the partner list.
 
-The complete automated scenario is `python -m pytest -q tests/test_partner_sharing.py`; the full regression suite is `python -m pytest -q`.
+The complete automated scenario is `python -m pytest -q tests/test_partner_sharing.py`; the full regression suite is `python -m pytest -q` (30 tests passed in the recorded run).
 
 The focused automated walkthrough is `python -m pytest -q tests/test_partner_sharing.py`. It creates disposable synthetic data and proves positive sharing, internal-note/unshared/cross-institution denial, revocation, and E3/schema migration regression without using the demo database.
 
 ## Scope and current limits
 
-Funded projects require a synthetic award decision tied to the exact submitted proposal version. Project deliverables have independent private PDF uploads and versions; partner grants target one version. The project workspace controls remain API-only, while the browser UI supports E3 proposal workflows. The full DH-03 status by user story is in [capability-status.md](docs/architecture/capability-status.md). See [CR-03 impact analysis](docs/impact-analysis.md), [architecture traceability](docs/architecture/traceability.md), [partner-sharing design](docs/architecture/adr/AD-08-scoped-partner-document-sharing.md), and [known limitations](docs/evidence/known-limitations.md).
+Funded projects require a synthetic award decision tied to the exact submitted proposal version. Project deliverables have independent private PDF uploads and versions; partner grants target one version. The browser workspace is the primary demo surface; `/docs` exposes the API. The full DH-03 status by user story is in [capability-status.md](docs/architecture/capability-status.md). See [CR-03 impact analysis](docs/impact-analysis.md), [architecture traceability](docs/architecture/traceability.md), [partner-sharing design](docs/architecture/adr/AD-08-scoped-partner-document-sharing.md), and [known limitations](docs/evidence/known-limitations.md).

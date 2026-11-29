@@ -18,6 +18,7 @@ flowchart LR
             IAM[Identity & Authorization]
             PROP[Opportunities & Proposals]
             PROJECT[Funded Projects]
+            LIFECYCLE[ProjectLifecycleService<br/>milestones / dates / changes / reports / closure]
             DOCS[Document Management]
             SHARING[PartnerSharingService<br/>share / revoke / list / download]
             PARTNER_ID[Partner identity adapter<br/>partner_identity.authenticate_partner]
@@ -27,6 +28,7 @@ flowchart LR
         APP --- IAM
         APP --- PROP
         APP --- PROJECT
+        APP --- LIFECYCLE
         APP --- DOCS
         APP --- SHARING
         APP --- PARTNER_ID

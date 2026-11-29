@@ -1,6 +1,6 @@
 # AD-08 — Scoped Partner Document Sharing
 
-- **Status:** Refined for independently versioned project deliverables; local prototype implemented, production identity/storage pending.
+- **Status:** Refined for independently versioned project deliverables; local browser and API workflows implemented, production identity/storage pending.
 - **Decision:** Share one proposal document or one immutable project-deliverable version through revocable institution-scoped grants. Authenticate partners as a separate `PartnerPrincipal`; never grant proposal/project-wide access.
 
 ## Context
@@ -25,4 +25,4 @@ Research collaborations need selected deliverables without revealing the rest of
 
 ## Consequences and validation
 
-The design demonstrates least-privilege access without changing E3 proposal ownership, submitted snapshots, or proposal-document history. It adds sponsor decision, project lifecycle, versioned deliverable, grant, and access-event tables. SQLite, local object storage, and synthetic sponsor decisions are demo adapters. Production identity/sponsor integration, browser project workspace, PostgreSQL/object storage, key management, and retention policy remain pending. See [CR-03 traceability](../traceability.md#cr-03-rules), [capability status](../capability-status.md), and [partner-sharing tests](../../../tests/test_partner_sharing.py).
+The design demonstrates least-privilege access without changing E3 proposal ownership, submitted snapshots, or proposal-document history. It adds sponsor decision, project lifecycle, versioned deliverable, grant, and access-event tables. SQLite, local file storage, synthetic identities, and synthetic sponsor decisions are demo adapters. Production identity/sponsor integration, PostgreSQL/object storage, key management, scheduled notification delivery, and retention policy remain pending. See [traceability](../traceability.md#cr-03-rules), [capability status](../capability-status.md), and [partner-sharing tests](../../../tests/test_partner_sharing.py).

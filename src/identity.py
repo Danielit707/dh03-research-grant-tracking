@@ -20,7 +20,9 @@ def authenticate(connection: sqlite3.Connection, token: str | None, token_subjec
     ).fetchone()
     if row is None:
         raise DomainError("unauthenticated", "The authenticated user is not active", 401)
-    return Principal(id=row["id"], role=row["role"])
+    assigned_role = connection.execute("""SELECT role FROM institutional_role_assignments
+        WHERE user_id=? ORDER BY is_primary DESC,role LIMIT 1""", (row["id"],)).fetchone()
+    return Principal(id=row["id"], role=assigned_role["role"] if assigned_role else row["role"])
 
 
 def require_role(principal: Principal, *roles: str) -> None:

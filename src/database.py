@@ -31,6 +31,8 @@ class Database:
             opportunity_columns = {row["name"] for row in connection.execute("PRAGMA table_info(opportunities)")}
             if "status" not in opportunity_columns:
                 connection.execute("ALTER TABLE opportunities ADD COLUMN status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'CLOSED'))")
+            if "created_by" not in opportunity_columns:
+                connection.execute("ALTER TABLE opportunities ADD COLUMN created_by TEXT REFERENCES users(id)")
             verification_columns = {row["name"]: row for row in connection.execute("PRAGMA table_info(document_verifications)")}
             due_date_column = verification_columns.get("due_date")
             if due_date_column is not None and due_date_column["notnull"]:
@@ -74,6 +76,20 @@ class Database:
                     connection.execute("PRAGMA foreign_keys = ON")
             partner_schema = Path(__file__).with_name("partner_schema.sql")
             connection.executescript(partner_schema.read_text(encoding="utf-8"))
+            lifecycle_schema = Path(__file__).with_name("lifecycle_schema.sql")
+            connection.executescript(lifecycle_schema.read_text(encoding="utf-8"))
+            deliverable_columns = {row["name"] for row in connection.execute("PRAGMA table_info(project_deliverable_records)")}
+            if "review_status" not in deliverable_columns:
+                connection.execute("ALTER TABLE project_deliverable_records ADD COLUMN review_status TEXT NOT NULL DEFAULT 'PENDING' CHECK (review_status IN ('PENDING','ACCEPTED','REJECTED'))")
+            if "required" not in deliverable_columns:
+                connection.execute("ALTER TABLE project_deliverable_records ADD COLUMN required INTEGER NOT NULL DEFAULT 1 CHECK (required IN (0,1))")
+            if "category" not in deliverable_columns:
+                connection.execute("ALTER TABLE project_deliverable_records ADD COLUMN category TEXT NOT NULL DEFAULT 'TECHNICAL'")
+            connection.execute("""INSERT OR IGNORE INTO project_state (project_id,updated_by,updated_at)
+                SELECT id,activated_by,activated_at FROM funded_projects""")
+            state_columns = {row["name"] for row in connection.execute("PRAGMA table_info(project_state)")}
+            if "review_required" not in state_columns:
+                connection.execute("ALTER TABLE project_state ADD COLUMN review_required INTEGER NOT NULL DEFAULT 0 CHECK (review_required IN (0,1))")
             project_columns = {row["name"] for row in connection.execute("PRAGMA table_info(funded_projects)")}
             if "accepted_version_id" not in project_columns:
                 connection.execute("ALTER TABLE funded_projects ADD COLUMN accepted_version_id TEXT REFERENCES proposal_versions(id)")

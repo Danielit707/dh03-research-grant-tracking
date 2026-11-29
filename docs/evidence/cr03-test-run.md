@@ -1,5 +1,19 @@
 # CR-03 Reproducible Verification Record
 
+## Latest full-scope implementation run
+
+- **Date:** 2026-11-29 (America/Bogota)
+- **Author/operator:** Codex, local automated run
+- **Base commit:** `2564e2e6674fcbf52ef812503a0d582e491eab43` (implementation changes are uncommitted)
+- **Tested source fingerprint:** `ffb233c73766bad721ab2a5f98e11c3e910637cda776b99ddd5b0ef1ef3fbce4` — SHA-256 manifest over 22 sorted repository `.py`, `.sql`, and `.html` files; each path and file SHA-256 recorded with NUL/newline delimiters, excluding `.git` and `.venv`.
+- **Environment:** Windows 11 build 26100; PowerShell 5.1; Python 3.13.14; pytest 9.1.1; SQLite; local filesystem.
+- **Command:** `python -m pytest -q`
+- **Observed output:** `30 passed, 2 warnings in 28.36s`; the warnings are Starlette TestClient/httpx and AnyIO deprecations.
+- **Additional checks:** `python -m compileall -q src tests` passed; `git diff --check` passed with LF-to-CRLF notices. Uvicorn started successfully on `http://127.0.0.1:8001/workspace`; browser rendered the new project workspace and its seeded role selector.
+- **Date basis:** Local test host clock reports 2026-11-29; the CI evidence run records the host-provided date and timezone.
+
+The remaining evidence below records the earlier CR-03-only run. Its counts and fingerprint predate the broader project lifecycle implementation.
+
 ## Run identity
 
 - **Date:** 2026-11-29 (America/Bogota)

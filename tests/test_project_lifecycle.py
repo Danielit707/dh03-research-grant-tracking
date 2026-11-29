@@ -1,0 +1,191 @@
+from datetime import date, timedelta
+
+
+PDF = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF"
+
+
+def _active_project(client, auth):
+    proposal = client.post("/proposals", headers=auth(), json={
+        "opportunity_id": "opp-horizon-2027", "title": "Lifecycle demo", "abstract": "Synthetic lifecycle test"
+    }).json()
+    documents = client.get(f"/proposals/{proposal['id']}/documents", headers=auth()).json()
+    for doc in documents:
+        uploaded = client.post(f"/proposals/{proposal['id']}/documents/{doc['requirement_id']}",
+                               headers=auth(), files={"file": ("evidence.pdf", PDF, "application/pdf")})
+        assert uploaded.status_code == 201
+    submitted = client.post(f"/proposals/{proposal['id']}/submit", headers=auth(), json={"expected_version": 0})
+    assert submitted.status_code == 200
+    assert client.post(f"/proposals/{proposal['id']}/coordinator-assignment",
+                       headers=auth("demo-coordinator")).status_code == 201
+    assert client.put(f"/proposals/{proposal['id']}/document-verification", headers=auth("demo-coordinator"),
+                      json={"status": "COMPLETE", "notes": "verified"}).status_code == 200
+    version = client.get(f"/proposals/{proposal['id']}", headers=auth("demo-coordinator")).json()["submitted_version_id"]
+    assert client.post("/proposals/sponsor-submission", headers=auth("demo-coordinator"), json={
+        "proposal_id": proposal["id"], "proposal_version_id": version,
+        "external_reference": "SYN-LIFECYCLE-001", "notes": "Synthetic sponsor submission"
+    }).status_code == 201
+    assert client.post("/proposals/sponsor-decision", headers=auth("demo-coordinator"), json={
+        "proposal_id": proposal["id"], "proposal_version_id": version, "outcome": "AWARDED", "notes": "synthetic"
+    }).status_code == 201
+    activated = client.post("/projects/activate", headers=auth("demo-coordinator"), json={"proposal_id": proposal["id"]})
+    assert activated.status_code == 201, activated.text
+    return activated.json()["project_id"]
+
+
+def test_project_monitoring_change_control_and_closure(client, auth):
+    project_id = _active_project(client, auth)
+    future = (date.today() + timedelta(days=5)).isoformat()
+
+    milestone = client.post(f"/projects/{project_id}/milestones", headers=auth(), json={
+        "title": "Interim report", "description": "Submit the first report", "due_date": future, "required": True
+    })
+    assert milestone.status_code == 201, milestone.text
+    date_record = client.post(f"/projects/{project_id}/important-dates", headers=auth(), json={
+        "title": "Sponsor report deadline", "category": "REPORTING", "due_date": future
+    })
+    assert date_record.status_code == 201, date_record.text
+    past = (date.today() - timedelta(days=1)).isoformat()
+    overdue = client.post(f"/projects/{project_id}/important-dates", headers=auth(), json={
+        "title": "Past reporting deadline", "category": "REPORTING", "due_date": past
+    })
+    assert overdue.status_code == 201, overdue.text
+    overdue_dates = client.get(f"/project-dates?project_id={project_id}", headers=auth()).json()
+    assert any(item["item_id"] == overdue.json()["id"] and item["overdue"] for item in overdue_dates)
+    assert client.get("/projects/report", headers=auth("demo-coordinator")).json()["overdue_action_count"] >= 1
+    assert any("overdue" in item["message"] for item in client.get("/notifications", headers=auth()).json())
+
+    change = client.post(f"/projects/{project_id}/changes", headers=auth(), json={
+        "change_type": "BUDGET", "value": 65000, "requires_rereview": True
+    })
+    assert change.status_code == 201, change.text
+    row = change.json()
+    assert row["original"] is None and row["proposed"] == 65000
+    decision = client.post(f"/project-changes/{row['change_id']}/review", headers=auth("demo-coordinator"),
+                           json={"decision": "APPROVED", "notes": "Approved in test"})
+    assert decision.status_code == 200, decision.text
+    state = client.get(f"/projects/{project_id}/changes", headers=auth()).json()[0]
+    assert state["original"] is None and state["proposed"] == 65000 and state["status"] == "APPROVED"
+    assert client.get(f"/projects/{project_id}/dashboard", headers=auth()).json()["review_required"] is True
+
+    upload = client.post(f"/projects/{project_id}/deliverable-files", headers=auth(), data={"title": "Final report", "due_date": future},
+                         files={"file": ("final.pdf", PDF, "application/pdf")})
+    assert upload.status_code == 201, upload.text
+    deliverable_id = upload.json()["deliverable_id"]
+    blocked = client.get(f"/projects/{project_id}/closure-readiness", headers=auth())
+    assert blocked.status_code == 200 and blocked.json()["ready"] is False
+
+    accepted = client.post(f"/project-deliverables/{deliverable_id}/review", headers=auth("demo-coordinator"),
+                           json={"decision": "ACCEPTED", "notes": "Complete"})
+    assert accepted.status_code == 200, accepted.text
+    completed_milestone = client.patch(f"/project-milestones/{milestone.json()['id']}", headers=auth(),
+                                       json={"status": "COMPLETED"})
+    assert completed_milestone.status_code == 200
+    completed_date = client.post(f"/project-dates/{date_record.json()['id']}/complete", headers=auth())
+    assert completed_date.status_code == 200
+    assert client.post(f"/project-dates/{overdue.json()['id']}/complete", headers=auth()).status_code == 200
+    rereview = client.post(f"/projects/{project_id}/rereview", headers=auth("demo-coordinator"), json={"notes": "Renewed review complete"})
+    assert rereview.status_code == 200
+    ready = client.get(f"/projects/{project_id}/closure-readiness", headers=auth()).json()
+    assert ready["ready"] is True
+    closed = client.post(f"/projects/{project_id}/close", headers=auth("demo-coordinator"), json={"notes": "All outputs accepted"})
+    assert closed.status_code == 200, closed.text
+    assert closed.json()["status"] == "CLOSED"
+    history = client.get(f"/projects/{project_id}/history", headers=auth()).json()
+    assert any(item["event_type"] == "project.closed" for item in history)
+    report = client.get("/projects/report", headers=auth("demo-coordinator"))
+    assert report.status_code == 200 and any(item["status"] == "CLOSED" for item in report.json()["project_status"])
+
+
+def test_project_workspace_denies_unrelated_pi_and_persists_existing_state(client, auth):
+    project_id = _active_project(client, auth)
+    denied = client.post(f"/projects/{project_id}/milestones", headers=auth("demo-pi-bob"), json={
+        "title": "Unauthorized milestone", "due_date": (date.today() + timedelta(days=3)).isoformat()
+    })
+    assert denied.status_code == 403
+    dashboard = client.get(f"/projects/{project_id}/dashboard", headers=auth())
+    assert dashboard.status_code == 200, dashboard.text
+    assert dashboard.json()["milestones_total"] == 0
+
+
+def test_conditional_finance_review_is_version_scoped_and_gates_sponsor_decision(client, auth):
+    proposal = client.post("/proposals", headers=auth(), json={
+        "opportunity_id": "opp-horizon-2027", "title": "Finance review", "abstract": "Budget review",
+        "requested_amount": 12000,
+    }).json()
+    for doc in client.get(f"/proposals/{proposal['id']}/documents", headers=auth()).json():
+        response = client.post(f"/proposals/{proposal['id']}/documents/{doc['requirement_id']}", headers=auth(),
+                               files={"file": ("budget.pdf", PDF, "application/pdf")})
+        assert response.status_code == 201
+    submitted = client.post(f"/proposals/{proposal['id']}/submit", headers=auth(), json={"expected_version": 0})
+    assert submitted.status_code == 200
+    assigned = client.post(f"/proposals/{proposal['id']}/coordinator-assignment", headers=auth("demo-coordinator"))
+    assert assigned.status_code == 201
+    verified = client.put(f"/proposals/{proposal['id']}/document-verification", headers=auth("demo-coordinator"),
+                          json={"status": "COMPLETE", "notes": "Documents checked"})
+    assert verified.status_code == 200
+    version_id = client.get(f"/proposals/{proposal['id']}", headers=auth("demo-coordinator")).json()["submitted_version_id"]
+    before = client.post("/proposals/sponsor-submission", headers=auth("demo-coordinator"), json={
+        "proposal_id": proposal["id"], "proposal_version_id": version_id
+    })
+    assert before.status_code == 409 and before.json()["error"]["code"] == "proposal_reviews_pending"
+    finance_queue = client.get("/my-reviews", headers=auth("demo-finance-reviewer"))
+    assert finance_queue.status_code == 200 and len(finance_queue.json()) == 1
+    review_id = finance_queue.json()[0]["review_id"]
+    forbidden = client.post(f"/proposal-reviews/{review_id}/decision", headers=auth("demo-academic-reviewer"),
+                            json={"decision": "APPROVED"})
+    assert forbidden.status_code == 403
+    approved = client.post(f"/proposal-reviews/{review_id}/decision", headers=auth("demo-finance-reviewer"),
+                           json={"decision": "APPROVED", "notes": "Budget totals verified"})
+    assert approved.status_code == 200
+    sponsor_submission = client.post("/proposals/sponsor-submission", headers=auth("demo-coordinator"), json={
+        "proposal_id": proposal["id"], "proposal_version_id": version_id
+    })
+    assert sponsor_submission.status_code == 201
+    sponsor_decision = client.post("/proposals/sponsor-decision", headers=auth("demo-coordinator"), json={
+        "proposal_id": proposal["id"], "proposal_version_id": version_id, "outcome": "AWARDED"
+    })
+    assert sponsor_decision.status_code == 201
+
+
+def test_opportunity_registration_search_and_document_version_history(client, auth):
+    opportunity = client.post("/opportunities", headers=auth(), json={
+        "title": "Community Science Pilot", "description": "Local synthetic call",
+        "sponsor": "Community Research Fund", "deadline": (date.today() + timedelta(days=30)).isoformat()
+    })
+    assert opportunity.status_code == 201, opportunity.text
+    proposal = client.post("/proposals", headers=auth(), json={
+        "opportunity_id": opportunity.json()["id"], "title": "Community Water Study", "abstract": "Research"
+    }).json()
+    filtered = client.get("/proposals?q=Community&status=DRAFT", headers=auth())
+    assert filtered.status_code == 200 and any(p["id"] == proposal["id"] for p in filtered.json())
+    documents = client.get(f"/proposals/{proposal['id']}/documents", headers=auth()).json()
+    requirement = documents[0]["requirement_id"]
+    first = client.post(f"/proposals/{proposal['id']}/documents/{requirement}", headers=auth(),
+                        files={"file": ("first.pdf", PDF, "application/pdf")})
+    second = client.post(f"/proposals/{proposal['id']}/documents/{requirement}", headers=auth(),
+                         files={"file": ("second.pdf", PDF + b" ", "application/pdf")})
+    assert first.status_code == 201 and second.status_code == 201
+    versions = client.get(f"/proposals/{proposal['id']}/document-versions?requirement_id={requirement}", headers=auth())
+    assert versions.status_code == 200 and [v["version"] for v in versions.json()] == [1, 2]
+
+
+def test_coordinator_can_scope_project_workspace_to_an_assigned_stakeholder(client, auth):
+    project_id = _active_project(client, auth)
+    roster = client.get("/project-stakeholders/available", headers=auth("demo-coordinator"))
+    assert roster.status_code == 200 and roster.json()
+    stakeholder_id = roster.json()[0]["user_id"]
+    assigned = client.post(f"/projects/{project_id}/members", headers=auth("demo-coordinator"),
+                           json={"user_id": stakeholder_id})
+    assert assigned.status_code == 201, assigned.text
+    visible_projects = client.get("/projects", headers=auth("demo-project-stakeholder"))
+    assert visible_projects.status_code == 200 and any(p["project_id"] == project_id for p in visible_projects.json())
+    milestone = client.post(f"/projects/{project_id}/milestones", headers=auth("demo-project-stakeholder"), json={
+        "title": "Stakeholder milestone", "due_date": (date.today() + timedelta(days=8)).isoformat()
+    })
+    assert milestone.status_code == 201, milestone.text
+    bob_denied = client.get(f"/projects/{project_id}/dashboard", headers=auth("demo-pi-bob"))
+    assert bob_denied.status_code == 403
+    removed = client.delete(f"/projects/{project_id}/members/{stakeholder_id}", headers=auth("demo-coordinator"))
+    assert removed.status_code == 200
+    revoked = client.get(f"/projects/{project_id}/dashboard", headers=auth("demo-project-stakeholder"))
+    assert revoked.status_code == 403

@@ -13,12 +13,12 @@
 
 - Funded-project activation is gated by a latest synthetic AWARDED decision tied to the exact verified submitted version. Project deliverables have independent immutable PDF uploads/versions and version-scoped partner grants. The decision is coordinator-entered demo data, not sponsor evidence/integration.
 - Partner identity and institution onboarding are synthetic demo fixtures. Production SSO, invitations, account lifecycle, and identity proofing are pending.
-- The browser UI supports E3 workflows but does not yet display funded projects or provide project-deliverable and partner grant/revocation controls. Those CR-03 operations currently use the documented API.
+- The browser workspace exposes opportunity/review/project/closure/partner-sharing flows, but the application remains a local demonstration. Run it using the reproducible commands in README.md and exercise the interactive UI; automated API tests do not substitute for an evaluator's usability assessment.
 - SQLite and local filesystem storage are demonstration adapters. PostgreSQL/object storage deployment, encryption/key management, backups, recovery, retention, reconciliation, and production operations remain pending.
 - Uploads have basic PDF filename/header/end-marker checks and SHA-256 hashing; they do not parse PDFs or detect malware.
-- The outbox is persisted with submission state, but no email delivery worker or adapter is implemented.
+- The in-app notifications view aggregates proposal and project actions, but there is no scheduled reminder process or email/SMS delivery worker.
 - Proposal-document access is audited in `partner_access_events`; project-file access is audited in `project_deliverable_access_events`. Retention, legal hold, and production audit-integrity policies remain open.
-- Reviewer-approved business policies for proposal document requirements and future project activation/duration are not inferred from synthetic data.
+- Reviewer-approved business policies for proposal document requirements, conditional review routing, project closure/retention, and project activation/duration are not inferred from synthetic data. Academic routing currently uses explicit proposal flags/document-name heuristics.
 
 ## Evidence files
 

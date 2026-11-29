@@ -1,6 +1,6 @@
 # Requirements-to-Architecture Traceability
 
-Requirement identifiers refer to the [functional requirements](../functional-requirements.md). An ADR or contract indicates an architectural response; implementation/test evidence is listed separately below and in [CR-03 run evidence](../evidence/cr03-test-run.md). The original architecture PoCs remain **NOT EXECUTED** unless a row below records a targeted application test.
+Requirement identifiers refer to the [functional requirements](../functional-requirements.md). The original architecture PoC matrix below is the design-time baseline, not current implementation status; use the subsequent **Implemented DH-03 story traceability** table and [capability status](capability-status.md) for verified runtime coverage. Historical PoC entries remain **NOT EXECUTED** unless they record a targeted application test. Current run evidence is in [the run log](../evidence/cr03-test-run.md).
 
 | Requirement(s) | Capability | Architectural response / design location | Validation evidence |
 | --- | --- | --- | --- |
@@ -30,6 +30,23 @@ Requirement identifiers refer to the [functional requirements](../functional-req
 | Evolvability | US-041 and simulated integration scope | AD-01, AD-02 | [QA-07](quality-scenarios.md#qa-07--evolvability-substitute-identity-and-sponsor-adapters-ad-01-ad-02) |
 
 Detailed role rules, retention policy, lifecycle conditions, provider choices, and measurable service targets have unresolved dependencies; see [project status](project-status.md).
+
+## Implemented DH-03 story traceability
+
+| Requirement(s) | Decision/design | Implementation entry point | Automated evidence |
+|---|---|---|---|
+| US-001 | AD-01 maintained; opportunity/proposal lifecycle | `POST /opportunities`, `OpportunityService` in `src/service.py` and route in `src/main.py` | `test_opportunity_registration_search_and_document_version_history` |
+| US-004–005, US-009 | AD-01 maintained; queryable records and immutable document versions | Proposal search and document-version history in `src/service.py`; coordinator update route in `src/main.py` | `test_opportunity_registration_search_and_document_version_history` |
+| US-012–020 | AD-02 refined, AD-07 maintained; role and version-scoped approval gate | `proposal_review_steps`, review/submission routes in `src/main.py`, review services in `src/service.py` | `test_conditional_finance_review_is_version_scoped_and_gates_sponsor_decision`; existing `tests/test_proposal_submission.py` |
+| US-021–024 | AD-05 refined; synthetic sponsor events gate activation of exact version | Sponsor clarification/decision and activation in `src/project_service.py` and `src/main.py` | `test_verified_award_becomes_project_deliverable_shared_only_with_partner`; `test_conditional_finance_review_is_version_scoped_and_gates_sponsor_decision` |
+| US-025–029, US-038 | AD-05/06 maintained; project milestones, dates, progress and overdue views | `ProjectLifecycleService` in `src/project_lifecycle.py`; additive schema `src/lifecycle_schema.sql`; `/workspace` | `test_project_monitoring_change_control_and_closure` |
+| US-030–034 | AD-03 refined; snapshot-based controlled changes and renewed review gate | Project change/audit methods in `src/project_lifecycle.py` and `project_changes` schema | `test_project_monitoring_change_control_and_closure` |
+| US-035–037 | AD-06 refined; persistent in-app action aggregation | Notification route in `src/main.py`, project deadline aggregation in `src/project_lifecycle.py` | `test_project_monitoring_change_control_and_closure`; notification coverage in project lifecycle tests |
+| US-039–041 | AD-02 maintained/refined; relationship-based authorization and synthetic identity | `src/identity.py`, `src/project_lifecycle.py`, `src/project_service.py` | `test_project_workspace_denies_unrelated_pi_and_persists_existing_state`; stakeholder membership test; partner boundary tests |
+| US-042–046 | AD-01/03 maintained; filtered portfolio reports and actor-attributed history | Report/history/search methods in `src/project_lifecycle.py`, `src/service.py`, `src/main.py` | `test_project_monitoring_change_control_and_closure`; `test_opportunity_registration_search_and_document_version_history` |
+| US-047–049 | AD-03 refined; readiness-gated administrative closure with retained history | Closure readiness/close/history in `src/project_lifecycle.py` | `test_project_monitoring_change_control_and_closure` |
+
+Test run: `python -m pytest -q` — 30 passed on 2026-11-29. Exact environment and source fingerprint are in [the evidence log](../evidence/cr03-test-run.md). Synthetic integrations and remaining production boundaries are listed in [known limitations](../evidence/known-limitations.md).
 
 ## CR-03 rules
 

@@ -303,6 +303,11 @@ def test_verified_award_becomes_project_deliverable_shared_only_with_partner(cli
     no_award = client.post("/projects/activate", headers=auth("demo-coordinator"), json={"proposal_id": proposal["id"]})
     assert no_award.status_code == 409
     verified_proposal = client.get(f"/proposals/{proposal['id']}", headers=auth("demo-coordinator")).json()
+    sponsor_submission = client.post("/proposals/sponsor-submission", headers=auth("demo-coordinator"), json={
+        "proposal_id": proposal["id"], "proposal_version_id": verified_proposal["submitted_version_id"],
+        "external_reference": "SYN-CR03-001", "notes": "Synthetic sponsor submission",
+    })
+    assert sponsor_submission.status_code == 201, sponsor_submission.text
     wrong_version = client.post("/proposals/sponsor-decision", headers=auth("demo-coordinator"), json={
         "proposal_id": proposal["id"], "proposal_version_id": "not-the-submitted-version",
         "outcome": "AWARDED", "notes": "Must be rejected",
@@ -368,6 +373,11 @@ def test_project_deliverable_has_independent_versions_and_explicit_partner_grant
                           headers=auth("demo-coordinator"), json={"status": "COMPLETE", "notes": "Synthetic review complete"})
     assert verified.status_code == 200, verified.text
     version_id = client.get(f"/proposals/{proposal['id']}", headers=auth("demo-coordinator")).json()["submitted_version_id"]
+    sponsor_submission = client.post("/proposals/sponsor-submission", headers=auth("demo-coordinator"), json={
+        "proposal_id": proposal["id"], "proposal_version_id": version_id,
+        "external_reference": "SYN-CR03-002", "notes": "Synthetic sponsor submission",
+    })
+    assert sponsor_submission.status_code == 201, sponsor_submission.text
     award = client.post("/proposals/sponsor-decision", headers=auth("demo-coordinator"), json={
         "proposal_id": proposal["id"], "proposal_version_id": version_id,
         "outcome": "AWARDED", "notes": "Synthetic award",

@@ -99,8 +99,23 @@ def seed(database: Database) -> None:
                     "Mateo Rojas (demo coordinator)",
                     "RESEARCH_OFFICE_COORDINATOR",
                 ),
+                ("user-finance-reviewer", "hu-demo-finance", "Jordan Lee (demo finance reviewer)", "RESEARCH_OFFICE_COORDINATOR"),
+                ("user-academic-reviewer", "hu-demo-academic", "Sam Rivera (demo academic approver)", "RESEARCH_OFFICE_COORDINATOR"),
+                ("user-ethics-reviewer", "hu-demo-ethics", "Alex Morgan (demo compliance reviewer)", "RESEARCH_OFFICE_COORDINATOR"),
+                ("user-senior-manager", "hu-demo-senior", "Taylor Quinn (demo senior management)", "RESEARCH_OFFICE_COORDINATOR"),
+                ("user-it-services", "hu-demo-it", "Casey Park (demo IT services)", "RESEARCH_OFFICE_COORDINATOR"),
+                ("user-project-stakeholder", "hu-demo-stakeholder", "Morgan Diaz (demo project stakeholder)", "RESEARCH_OFFICE_COORDINATOR"),
             ],
         )
+        connection.executemany("""INSERT OR IGNORE INTO institutional_role_assignments
+            (user_id,role,is_primary,assigned_at) VALUES (?,?,1,?)""", [
+            ("user-finance-reviewer", "FINANCE_REPRESENTATIVE", now),
+            ("user-academic-reviewer", "DEPARTMENT_APPROVER", now),
+            ("user-ethics-reviewer", "COMPLIANCE_REPRESENTATIVE", now),
+            ("user-senior-manager", "SENIOR_MANAGEMENT", now),
+            ("user-it-services", "IT_SERVICES", now),
+            ("user-project-stakeholder", "PROJECT_STAKEHOLDER", now),
+        ])
         for opportunity_id, title, sponsor, days_open, status in SYNTHETIC_OPPORTUNITIES:
             opportunity_deadline = (date.today() + timedelta(days=days_open)).isoformat()
             connection.execute(

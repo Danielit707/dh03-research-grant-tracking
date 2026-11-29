@@ -49,6 +49,55 @@ class ProposalService:
         self.database = database
         self.document_store = document_store
 
+    def create_opportunity(self, principal: Principal, title: str, description: str,
+                           sponsor: str, deadline: date, requires_academic_review: bool = False,
+                           requires_ethics_review: bool = False) -> dict[str, Any]:
+        require_role(principal, "PI", "RESEARCH_OFFICE_COORDINATOR")
+        if not title.strip() or not sponsor.strip() or deadline < date.today():
+            raise DomainError("invalid_opportunity", "Title and sponsor are required and the deadline must be current or future", 422)
+        opportunity_id, now = str(uuid.uuid4()), _now()
+        with self.database.transaction() as connection:
+            connection.execute("""INSERT INTO opportunities
+                (id,title,description,sponsor,deadline,status,created_by) VALUES (?,?,?,?,?,'OPEN',?)""",
+                (opportunity_id,title.strip(),description.strip(),sponsor.strip(),deadline.isoformat(),principal.id))
+            requirements = [("Technical proposal",1,"Research plan and methods."),
+                            ("Administrative documents",1,"Institutional documents."),
+                            ("Budget",1,"Detailed requested budget.")]
+            if requires_academic_review:
+                requirements.append(("Academic commitments",1,"Required department or dean approval evidence."))
+            if requires_ethics_review:
+                requirements.append(("Ethics and compliance",1,"Required compliance or ethics documentation."))
+            for name, required, detail in requirements:
+                connection.execute("""INSERT INTO opportunity_document_requirements
+                    (id,opportunity_id,name,description,required,allowed_extension,max_size_bytes,active)
+                    VALUES (?,?,?,?,1,'.pdf',10485760,1)""",
+                    (str(uuid.uuid4()),opportunity_id,name,detail))
+            return {"id":opportunity_id,"title":title.strip(),"description":description.strip(),
+                    "sponsor":sponsor.strip(),"deadline":deadline.isoformat(),"status":"OPEN","created_by":principal.id,
+                    "academic_review_required":requires_academic_review,"ethics_review_required":requires_ethics_review}
+
+    def update_opportunity(self, principal: Principal, opportunity_id: str, updates: dict[str, Any]) -> dict[str, Any]:
+        require_role(principal, "PI", "RESEARCH_OFFICE_COORDINATOR")
+        allowed = {"title", "description", "sponsor", "deadline", "status"}
+        if not updates or set(updates) - allowed:
+            raise DomainError("invalid_opportunity_update", "Provide supported opportunity fields", 422)
+        if "status" in updates and updates["status"] not in {"OPEN", "CLOSED"}:
+            raise DomainError("invalid_opportunity_status", "Status must be OPEN or CLOSED", 422)
+        if "deadline" in updates and isinstance(updates["deadline"], date):
+            updates["deadline"] = updates["deadline"].isoformat()
+        if any(key in updates and isinstance(updates[key], str) and not updates[key].strip()
+               for key in ("title", "sponsor")):
+            raise DomainError("invalid_opportunity", "Title and sponsor cannot be empty", 422)
+        with self.database.transaction() as connection:
+            row = connection.execute("SELECT * FROM opportunities WHERE id=?", (opportunity_id,)).fetchone()
+            if row is None:
+                raise DomainError("opportunity_not_found", "Opportunity was not found", 404)
+            if principal.role != "RESEARCH_OFFICE_COORDINATOR" and row["created_by"] != principal.id:
+                raise DomainError("forbidden", "Only the opportunity author or a coordinator may maintain it", 403)
+            assignments = ",".join(f"{key}=?" for key in updates)
+            connection.execute(f"UPDATE opportunities SET {assignments} WHERE id=?", (*updates.values(),opportunity_id))
+            return dict(connection.execute("SELECT * FROM opportunities WHERE id=?",(opportunity_id,)).fetchone())
+
     def create_proposal(self, principal: Principal, data: dict[str, Any]) -> dict[str, Any]:
         require_role(principal, "PI")
         now = _now()
@@ -107,11 +156,27 @@ class ProposalService:
             row = connection.execute("SELECT * FROM proposals WHERE id = ?", (proposal_id,)).fetchone()
             return _proposal(row)
 
-    def list_proposals(self, principal: Principal) -> list[dict[str, Any]]:
+    def list_proposals(self, principal: Principal, search: str | None = None,
+                       status: str | None = None, sponsor: str | None = None) -> list[dict[str, Any]]:
         require_role(principal, "PI", "RESEARCH_OFFICE_COORDINATOR")
+        clauses = ["m.user_id = ?"]
+        parameters: list[Any] = [principal.id]
+        if search:
+            clauses.append("(p.title LIKE ? OR p.abstract LIKE ? OR o.title LIKE ? OR p.id LIKE ?)")
+            pattern = f"%{search.strip()}%"
+            parameters.extend([pattern, pattern, pattern, pattern])
+        if status:
+            allowed_statuses = {"DRAFT", "SUBMITTED", "VERIFIED"}
+            if status not in allowed_statuses:
+                raise DomainError("invalid_proposal_status", "Unsupported proposal status filter", 422)
+            clauses.append("p.status = ?")
+            parameters.append(status)
+        if sponsor:
+            clauses.append("p.sponsor LIKE ?")
+            parameters.append(f"%{sponsor.strip()}%")
         with self.database.read() as connection:
             rows = connection.execute(
-                """
+                f"""
                 SELECT p.*, o.title AS opportunity_title,
                        o.description AS opportunity_description,
                        v.status AS verification_status
@@ -119,11 +184,30 @@ class ProposalService:
                 JOIN opportunities o ON o.id = p.opportunity_id
                 JOIN proposal_memberships m ON m.proposal_id = p.id
                 LEFT JOIN document_verifications v ON v.proposal_id = p.id
-                WHERE m.user_id = ? ORDER BY p.updated_at DESC
+                WHERE {' AND '.join(clauses)} ORDER BY p.updated_at DESC
                 """,
-                (principal.id,),
+                parameters,
             ).fetchall()
             return [_proposal(row) for row in rows]
+
+    def list_document_versions(self, principal: Principal, proposal_id: str,
+                               requirement_id: str | None = None) -> list[dict[str, Any]]:
+        require_role(principal, "PI", "RESEARCH_OFFICE_COORDINATOR")
+        with self.database.read() as connection:
+            proposal = connection.execute("SELECT id FROM proposals WHERE id=?", (proposal_id,)).fetchone()
+            if proposal is None:
+                raise DomainError("proposal_not_found", "Proposal was not found", 404)
+            require_membership(connection, proposal_id, principal)
+            sql = """SELECT d.id AS document_id,d.requirement_id,r.name AS requirement_name,d.version,
+                d.original_filename AS filename,d.content_sha256,d.size_bytes,d.uploaded_by,d.uploaded_at
+                FROM proposal_documents d JOIN opportunity_document_requirements r ON r.id=d.requirement_id
+                WHERE d.proposal_id=?"""
+            params: list[Any] = [proposal_id]
+            if requirement_id:
+                sql += " AND d.requirement_id=?"
+                params.append(requirement_id)
+            sql += " ORDER BY r.name,d.version"
+            return [dict(row) for row in connection.execute(sql, params).fetchall()]
 
     def list_unassigned_proposals(self, principal: Principal) -> list[dict[str, Any]]:
         require_role(principal, "RESEARCH_OFFICE_COORDINATOR")
@@ -501,6 +585,20 @@ class ProposalService:
                                    "El plazo vence hoy" if days == 0 else
                                    f"Verificación documental pendiente: {days} días",
                     })
+            clarification_rows = connection.execute("""SELECT c.id AS clarification_id,c.proposal_id,
+                p.title,c.question,c.due_date FROM sponsor_clarifications c
+                JOIN proposals p ON p.id=c.proposal_id
+                JOIN proposal_memberships m ON m.proposal_id=p.id
+                WHERE m.user_id=? AND c.status='OPEN' AND c.due_date IS NOT NULL ORDER BY c.due_date""",
+                (principal.id,)).fetchall()
+            for row in clarification_rows:
+                due = date.fromisoformat(row["due_date"])
+                days = (due-today).days
+                if days <= 7:
+                    notices.append({"kind":"SPONSOR_CLARIFICATION","proposal_id":row["proposal_id"],
+                        "clarification_id":row["clarification_id"],"title":row["title"],"question":row["question"],
+                        "due_date":row["due_date"],"days_remaining":days,
+                        "message":"Sponsor clarification is overdue" if days<0 else "Sponsor clarification due soon"})
             return notices
 
     def get_proposal(self, principal: Principal, proposal_id: str) -> dict[str, Any]:
@@ -541,6 +639,10 @@ class ProposalService:
             connection.execute(
                 "DELETE FROM notification_outbox WHERE aggregate_id = ?", (proposal_id,)
             )
+            connection.execute("DELETE FROM sponsor_clarifications WHERE proposal_id=?", (proposal_id,))
+            connection.execute("DELETE FROM proposal_submission_events WHERE proposal_id=?", (proposal_id,))
+            connection.execute("DELETE FROM proposal_review_steps WHERE proposal_id=?", (proposal_id,))
+            connection.execute("DELETE FROM sponsor_decisions WHERE proposal_id=?", (proposal_id,))
             connection.execute(
                 "DELETE FROM audit_events WHERE entity_type = 'Proposal' AND entity_id = ?",
                 (proposal_id,),
@@ -569,7 +671,7 @@ class ProposalService:
         updates: dict[str, Any],
         expected_version: int,
     ) -> dict[str, Any]:
-        require_role(principal, "PI")
+        require_role(principal, "PI", "RESEARCH_OFFICE_COORDINATOR")
         if not updates:
             raise DomainError("empty_update", "At least one proposal field must be provided", 422)
         allowed_fields = {"title", "abstract", "requested_amount"}
@@ -585,7 +687,8 @@ class ProposalService:
             row = connection.execute("SELECT * FROM proposals WHERE id = ?", (proposal_id,)).fetchone()
             if row is None:
                 raise DomainError("proposal_not_found", "Proposal was not found", 404)
-            require_membership(connection, proposal_id, principal, "OWNER_PI")
+            relationship = "OWNER_PI" if principal.role == "PI" else "ASSIGNED_COORDINATOR"
+            require_membership(connection, proposal_id, principal, relationship)
             if row["version"] != expected_version:
                 raise DomainError(
                     "stale_proposal_version",
@@ -736,6 +839,22 @@ class ProposalService:
                     409,
                 )
 
+            review_routes = []
+            if row["requested_amount"] is not None:
+                review_routes.append(("FINANCE", "FINANCE_REPRESENTATIVE"))
+            required_names = {item["name"].lower() for item in connection.execute(
+                "SELECT name FROM opportunity_document_requirements WHERE opportunity_id=? AND active=1 AND required=1",
+                (row["opportunity_id"],)).fetchall()}
+            if any("academic" in name or "chair" in name or "dean" in name for name in required_names):
+                review_routes.append(("ACADEMIC", "DEPARTMENT_APPROVER"))
+            if any("ethic" in name or "compliance" in name for name in required_names):
+                review_routes.append(("ETHICS", "COMPLIANCE_REPRESENTATIVE"))
+            for review_type, assigned_role in review_routes:
+                connection.execute("""INSERT INTO proposal_review_steps
+                    (id,proposal_id,proposal_version_id,review_type,assigned_role,status,assigned_at)
+                    VALUES (?,?,?,?,?,'PENDING',?)""", (str(uuid.uuid4()), proposal_id, version_id,
+                    review_type, assigned_role, now))
+
             audit_id = self._audit(
                 connection,
                 principal.id,
@@ -770,6 +889,50 @@ class ProposalService:
                 "SELECT * FROM proposals WHERE id = ?", (proposal_id,)
             ).fetchone()
             return _proposal(submitted)
+
+    def get_proposal_reviews(self, principal: Principal, proposal_id: str) -> list[dict[str, Any]]:
+        require_role(principal, "PI", "RESEARCH_OFFICE_COORDINATOR")
+        with self.database.read() as connection:
+            if connection.execute("SELECT 1 FROM proposals WHERE id=?", (proposal_id,)).fetchone() is None:
+                raise DomainError("proposal_not_found", "Proposal was not found", 404)
+            require_membership(connection, proposal_id, principal)
+            return [dict(row) for row in connection.execute("""SELECT id,proposal_version_id,review_type,
+                assigned_role,status,notes,assigned_at,reviewed_by,reviewed_at FROM proposal_review_steps
+                WHERE proposal_id=? ORDER BY assigned_at,review_type""", (proposal_id,)).fetchall()]
+
+    def list_my_reviews(self, principal: Principal) -> list[dict[str, Any]]:
+        require_role(principal, "FINANCE_REPRESENTATIVE", "DEPARTMENT_APPROVER", "COMPLIANCE_REPRESENTATIVE")
+        with self.database.read() as connection:
+            return [dict(row) for row in connection.execute("""SELECT r.id AS review_id,r.proposal_id,
+                r.proposal_version_id,r.review_type,r.assigned_role,r.status,r.notes,r.assigned_at,
+                p.title,p.sponsor,p.requested_amount,p.deadline
+                FROM proposal_review_steps r JOIN proposals p ON p.id=r.proposal_id
+                WHERE r.assigned_role=? AND r.status='PENDING' AND r.proposal_version_id=p.submitted_version_id
+                ORDER BY r.assigned_at""", (principal.role,)).fetchall()]
+
+    def decide_review(self, principal: Principal, review_id: str, decision: str, notes: str = "") -> dict[str, Any]:
+        require_role(principal, "FINANCE_REPRESENTATIVE", "DEPARTMENT_APPROVER", "COMPLIANCE_REPRESENTATIVE")
+        if decision not in {"APPROVED", "REJECTED", "CHANGES_REQUIRED"}:
+            raise DomainError("invalid_review_decision", "Unsupported review decision", 422)
+        now = _now()
+        with self.database.transaction() as connection:
+            review = connection.execute("SELECT * FROM proposal_review_steps WHERE id=?", (review_id,)).fetchone()
+            if review is None:
+                raise DomainError("review_not_found", "Review assignment was not found", 404)
+            if review["assigned_role"] != principal.role:
+                raise DomainError("forbidden", "This review belongs to a different reviewer role", 403)
+            proposal = connection.execute("SELECT submitted_version_id FROM proposals WHERE id=?", (review["proposal_id"],)).fetchone()
+            if proposal["submitted_version_id"] != review["proposal_version_id"]:
+                raise DomainError("stale_review", "This review is for an older proposal version", 409)
+            if review["status"] != "PENDING":
+                raise DomainError("review_already_decided", "This review has already been decided", 409)
+            connection.execute("UPDATE proposal_review_steps SET status=?,notes=?,reviewed_by=?,reviewed_at=? WHERE id=?",
+                               (decision, notes.strip(), principal.id, now, review_id))
+            self._audit(connection, principal.id, "proposal.review_decided", review["proposal_id"],
+                        {"review_id": review_id, "review_type": review["review_type"],
+                         "proposal_version_id": review["proposal_version_id"], "decision": decision,
+                         "notes": notes.strip()}, now)
+        return {"review_id": review_id, "decision": decision, "reviewed_at": now}
 
     def get_submitted_version(
         self,

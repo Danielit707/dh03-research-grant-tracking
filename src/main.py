@@ -15,6 +15,7 @@ from .identity import Principal, authenticate
 from .partner_identity import PartnerPrincipal, authenticate_partner
 from .partner_sharing import PartnerSharingService
 from .project_service import ProjectService
+from .project_lifecycle import ProjectLifecycleService
 from .service import ProposalService
 
 DEMO_TOKEN_SUBJECTS = {
@@ -22,6 +23,12 @@ DEMO_TOKEN_SUBJECTS = {
     "demo-pi-bob": "hu-demo-bob",
     "demo-coordinator": "hu-demo-coordinator",
     "demo-coordinator-mateo": "hu-demo-coordinator-2",
+    "demo-finance-reviewer": "hu-demo-finance",
+    "demo-academic-reviewer": "hu-demo-academic",
+    "demo-ethics-reviewer": "hu-demo-ethics",
+    "demo-senior-management": "hu-demo-senior",
+    "demo-it-services": "hu-demo-it",
+    "demo-project-stakeholder": "hu-demo-stakeholder",
 }
 DEMO_PARTNER_TOKEN_SUBJECTS = {
     "demo-partner-north": "hu-demo-partner-north",
@@ -85,6 +92,28 @@ class ProposalInput(BaseModel):
     abstract: str | None = None
     requested_amount: float | None = None
 
+class OpportunityCreateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=4000)
+    sponsor: str = Field(min_length=1, max_length=200)
+    deadline: date
+    requires_academic_review: bool = False
+    requires_ethics_review: bool = False
+
+class OpportunityUpdateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=4000)
+    sponsor: str | None = Field(default=None, min_length=1, max_length=200)
+    deadline: date | None = None
+    status: str | None = None
+
+class ProposalReviewDecisionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: str
+    notes: str = Field(default="", max_length=2000)
+
 class SubmitProposalInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_version: int = Field(ge=0)
@@ -118,11 +147,69 @@ class SponsorDecisionInput(BaseModel):
     outcome: str
     notes: str = Field(default="", max_length=2000)
 
+class SponsorSubmissionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    proposal_id: str = Field(min_length=1)
+    proposal_version_id: str = Field(min_length=1)
+    external_reference: str = Field(default="", max_length=200)
+    notes: str = Field(default="", max_length=2000)
+
+class SponsorClarificationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    proposal_version_id: str = Field(min_length=1)
+    question: str = Field(min_length=1, max_length=4000)
+    due_date: date | None = None
+
+class SponsorClarificationResponseInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    response: str = Field(min_length=1, max_length=4000)
+
 class ProjectDeliverableInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     document_id: str = Field(min_length=1)
     title: str = Field(min_length=1, max_length=200)
     due_date: date | None = None
+
+class MilestoneInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1, max_length=200)
+    due_date: date
+    description: str = Field(default="", max_length=2000)
+    required: bool = True
+
+class MilestoneStatusInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: str
+
+class ImportantDateInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1, max_length=200)
+    category: str = "OTHER"
+    due_date: date
+
+class ProjectChangeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    change_type: str
+    value: str | float | list | dict
+    requires_rereview: bool = False
+
+class ProjectChangeReviewInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: str
+    notes: str = Field(default="", max_length=2000)
+
+class DeliverableReviewInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: str
+    notes: str = Field(default="", max_length=2000)
+
+class ProjectCloseInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    notes: str = Field(default="", max_length=4000)
+
+class ProjectMemberInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    user_id: str = Field(min_length=1)
 
 
 def create_app(database_path: str | Path | None = None,
@@ -136,6 +223,7 @@ def create_app(database_path: str | Path | None = None,
     service = ProposalService(database, document_store)
     sharing_service = PartnerSharingService(database, document_store)
     project_service = ProjectService(database, document_store)
+    lifecycle_service = ProjectLifecycleService(database)
     identity_tokens = token_subjects if token_subjects is not None else DEMO_TOKEN_SUBJECTS
     partner_identity_tokens = partner_token_subjects if partner_token_subjects is not None else DEMO_PARTNER_TOKEN_SUBJECTS
 
@@ -152,6 +240,10 @@ def create_app(database_path: str | Path | None = None,
     @app.get("/", include_in_schema=False)
     def home() -> FileResponse:
         return FileResponse(Path(__file__).with_name("static") / "index.html")
+
+    @app.get("/workspace", include_in_schema=False)
+    def project_workspace() -> FileResponse:
+        return FileResponse(Path(__file__).with_name("static") / "workspace.html")
 
     @app.exception_handler(DomainError)
     async def domain_error_handler(_, error: DomainError) -> JSONResponse:
@@ -191,6 +283,16 @@ def create_app(database_path: str | Path | None = None,
             return {"items": results, "page": page, "page_size": page_size, "total": total,
                     "total_pages": (total + page_size - 1) // page_size}
 
+    @app.post("/opportunities", status_code=201)
+    def create_opportunity(request: OpportunityCreateInput, principal: Principal = Depends(current_principal)) -> dict:
+        return service.create_opportunity(principal, request.title, request.description, request.sponsor, request.deadline,
+            request.requires_academic_review, request.requires_ethics_review)
+
+    @app.patch("/opportunities/{opportunity_id}")
+    def update_opportunity(opportunity_id: str, request: OpportunityUpdateInput,
+                           principal: Principal = Depends(current_principal)) -> dict:
+        return service.update_opportunity(principal, opportunity_id, request.model_dump(exclude_unset=True))
+
     @app.get("/coordinator-assignments")
     def list_coordinator_assignments(principal: Principal = Depends(current_principal)) -> list[dict]:
         return service.list_unassigned_proposals(principal)
@@ -200,16 +302,44 @@ def create_app(database_path: str | Path | None = None,
         return service.assign_proposal_to_self(principal, proposal_id)
 
     @app.get("/proposals")
-    def list_proposals(principal: Principal = Depends(current_principal)) -> list[dict]:
-        return service.list_proposals(principal)
+    def list_proposals(q: str | None = Query(default=None, max_length=200),
+                       status: str | None = Query(default=None), sponsor: str | None = Query(default=None, max_length=200),
+                       principal: Principal = Depends(current_principal)) -> list[dict]:
+        return service.list_proposals(principal, q, status, sponsor)
 
     @app.get("/notifications")
     def list_notifications(principal: Principal = Depends(current_principal)) -> list[dict]:
-        return service.list_notifications(principal)
+        notices = []
+        if principal.role in {"PI", "RESEARCH_OFFICE_COORDINATOR"}:
+            notices.extend(service.list_notifications(principal))
+        elif principal.role in {"FINANCE_REPRESENTATIVE", "DEPARTMENT_APPROVER", "COMPLIANCE_REPRESENTATIVE"}:
+            notices.extend([{**item, "kind": "PENDING_REVIEW"} for item in service.list_my_reviews(principal)])
+        if principal.role in {"PI", "RESEARCH_OFFICE_COORDINATOR", "PROJECT_STAKEHOLDER"}:
+            for item in lifecycle_service.list_dates(principal):
+                days = (date.fromisoformat(item["due_date"]) - date.today()).days
+                if item["overdue"] or days <= 7:
+                    notices.append({**item, "kind": "PROJECT_DEADLINE", "days_remaining": days,
+                                    "message": "Project action overdue" if item["overdue"] else
+                                               "Project action due today" if days == 0 else
+                                               f"Project action due in {days} days"})
+        return notices
 
     @app.get("/proposals/{proposal_id}/document-verification")
     def get_document_verification(proposal_id: str, principal: Principal = Depends(current_principal)) -> dict:
         return service.get_document_verification(principal, proposal_id)
+
+    @app.get("/proposals/{proposal_id}/reviews")
+    def get_proposal_reviews(proposal_id: str, principal: Principal = Depends(current_principal)) -> list[dict]:
+        return service.get_proposal_reviews(principal, proposal_id)
+
+    @app.get("/my-reviews")
+    def list_my_reviews(principal: Principal = Depends(current_principal)) -> list[dict]:
+        return service.list_my_reviews(principal)
+
+    @app.post("/proposal-reviews/{review_id}/decision")
+    def decide_proposal_review(review_id: str, request: ProposalReviewDecisionInput,
+                               principal: Principal = Depends(current_principal)) -> dict:
+        return service.decide_review(principal, review_id, request.decision, request.notes)
 
     @app.put("/proposals/{proposal_id}/document-verification")
     def update_document_verification(proposal_id: str, request: VerificationInput,
@@ -219,6 +349,11 @@ def create_app(database_path: str | Path | None = None,
     @app.get("/proposals/{proposal_id}/documents")
     def list_proposal_documents(proposal_id: str, principal: Principal = Depends(current_principal)) -> list[dict]:
         return service.list_proposal_documents(principal, proposal_id)
+
+    @app.get("/proposals/{proposal_id}/document-versions")
+    def list_proposal_document_versions(proposal_id: str, requirement_id: str | None = None,
+            principal: Principal = Depends(current_principal)) -> list[dict]:
+        return service.list_document_versions(principal, proposal_id, requirement_id)
 
     @app.post("/proposals/{proposal_id}/documents/{requirement_id}", status_code=201)
     def upload_proposal_document(proposal_id: str, requirement_id: str, file: UploadFile = File(...),
@@ -252,9 +387,128 @@ def create_app(database_path: str | Path | None = None,
         return project_service.record_sponsor_decision(principal, request.proposal_id,
             request.proposal_version_id, request.outcome, request.notes)
 
+    @app.post("/proposals/sponsor-submission", status_code=201)
+    def record_sponsor_submission(request: SponsorSubmissionInput,
+                                  principal: Principal = Depends(current_principal)) -> dict:
+        return project_service.record_sponsor_submission(principal, request.proposal_id,
+            request.proposal_version_id, request.external_reference, request.notes)
+
+    @app.get("/proposals/{proposal_id}/sponsor-events")
+    def get_sponsor_events(proposal_id: str, principal: Principal = Depends(current_principal)) -> list[dict]:
+        return project_service.list_sponsor_events(principal, proposal_id)
+
+    @app.post("/proposals/{proposal_id}/clarifications", status_code=201)
+    def record_sponsor_clarification(proposal_id: str, request: SponsorClarificationInput,
+                                     principal: Principal = Depends(current_principal)) -> dict:
+        return project_service.record_clarification(principal, proposal_id, request.proposal_version_id,
+            request.question, request.due_date)
+
+    @app.get("/proposals/{proposal_id}/clarifications")
+    def get_sponsor_clarifications(proposal_id: str, principal: Principal = Depends(current_principal)) -> list[dict]:
+        return project_service.list_clarifications(principal, proposal_id)
+
+    @app.post("/sponsor-clarifications/{clarification_id}/response")
+    def respond_to_sponsor_clarification(clarification_id: str, request: SponsorClarificationResponseInput,
+                                         principal: Principal = Depends(current_principal)) -> dict:
+        return project_service.respond_to_clarification(principal, clarification_id, request.response)
+
     @app.get("/projects")
-    def list_projects(principal: Principal = Depends(current_principal)) -> list[dict]:
-        return project_service.list_projects(principal)
+    def list_projects(q: str | None = Query(default=None, max_length=200), status: str | None = Query(default=None),
+                      principal: Principal = Depends(current_principal)) -> list[dict]:
+        return project_service.list_projects(principal, q, status)
+
+    @app.get("/projects/report")
+    def project_portfolio_report(principal: Principal = Depends(current_principal)) -> dict:
+        return lifecycle_service.report(principal)
+
+    @app.get("/projects/{project_id}/dashboard")
+    def project_dashboard(project_id: str, principal: Principal = Depends(current_principal)) -> dict:
+        return lifecycle_service.dashboard(principal, project_id)
+
+    @app.get("/project-stakeholders/available")
+    def list_available_project_stakeholders(principal: Principal = Depends(current_principal)) -> list[dict]:
+        return lifecycle_service.assignable_stakeholders(principal)
+
+    @app.get("/projects/{project_id}/members")
+    def list_project_members(project_id: str, principal: Principal = Depends(current_principal)) -> list[dict]:
+        return lifecycle_service.list_members(principal, project_id)
+
+    @app.post("/projects/{project_id}/members", status_code=201)
+    def assign_project_member(project_id: str, request: ProjectMemberInput,
+                              principal: Principal = Depends(current_principal)) -> dict:
+        return lifecycle_service.assign_stakeholder(principal, project_id, request.user_id)
+
+    @app.delete("/projects/{project_id}/members/{user_id}")
+    def remove_project_member(project_id: str, user_id: str,
+                              principal: Principal = Depends(current_principal)) -> dict:
+        return lifecycle_service.remove_stakeholder(principal, project_id, user_id)
+
+    @app.post("/projects/{project_id}/milestones", status_code=201)
+    def create_project_milestone(project_id: str, request: MilestoneInput,
+                                 principal: Principal = Depends(current_principal)) -> dict:
+        return lifecycle_service.create_milestone(principal, project_id, request.title, request.due_date,
+                                                   request.description, request.required)
+
+    @app.get("/projects/{project_id}/milestones")
+    def list_project_milestones(project_id: str, principal: Principal = Depends(current_principal)) -> list[dict]:
+        return lifecycle_service.list_milestones(principal, project_id)
+
+    @app.patch("/project-milestones/{milestone_id}")
+    def update_project_milestone(milestone_id: str, request: MilestoneStatusInput,
+                                 principal: Principal = Depends(current_principal)) -> dict:
+        return lifecycle_service.set_milestone_status(principal, milestone_id, request.status)
+
+    @app.post("/projects/{project_id}/important-dates", status_code=201)
+    def create_project_date(project_id: str, request: ImportantDateInput,
+                            principal: Principal = Depends(current_principal)) -> dict:
+        return lifecycle_service.create_date(principal, project_id, request.title, request.category, request.due_date)
+
+    @app.get("/project-dates")
+    def list_project_dates(project_id: str | None = None, include_completed: bool = False,
+                          principal: Principal = Depends(current_principal)) -> list[dict]:
+        return lifecycle_service.list_dates(principal, project_id, include_completed)
+
+    @app.post("/project-dates/{date_id}/complete")
+    def complete_project_date(date_id: str, principal: Principal = Depends(current_principal)) -> dict:
+        return lifecycle_service.complete_date(principal, date_id)
+
+    @app.post("/projects/{project_id}/changes", status_code=201)
+    def propose_project_change(project_id: str, request: ProjectChangeInput,
+                               principal: Principal = Depends(current_principal)) -> dict:
+        return lifecycle_service.propose_change(principal, project_id, request.change_type, request.value,
+                                                request.requires_rereview)
+
+    @app.get("/projects/{project_id}/changes")
+    def list_project_changes(project_id: str, principal: Principal = Depends(current_principal)) -> list[dict]:
+        return lifecycle_service.list_changes(principal, project_id)
+
+    @app.post("/project-changes/{change_id}/review")
+    def review_project_change(change_id: str, request: ProjectChangeReviewInput,
+                              principal: Principal = Depends(current_principal)) -> dict:
+        return lifecycle_service.review_change(principal, change_id, request.decision, request.notes)
+
+    @app.post("/project-deliverables/{deliverable_id}/review")
+    def review_project_deliverable(deliverable_id: str, request: DeliverableReviewInput,
+                                   principal: Principal = Depends(current_principal)) -> dict:
+        return lifecycle_service.review_deliverable(principal, deliverable_id, request.decision, request.notes)
+
+    @app.get("/projects/{project_id}/closure-readiness")
+    def project_closure_readiness(project_id: str, principal: Principal = Depends(current_principal)) -> dict:
+        return lifecycle_service.closure_readiness(principal, project_id)
+
+    @app.post("/projects/{project_id}/close")
+    def close_project(project_id: str, request: ProjectCloseInput,
+                      principal: Principal = Depends(current_principal)) -> dict:
+        return lifecycle_service.close_project(principal, project_id, request.notes)
+
+    @app.post("/projects/{project_id}/rereview")
+    def complete_project_rereview(project_id: str, request: ProjectCloseInput,
+                                  principal: Principal = Depends(current_principal)) -> dict:
+        return lifecycle_service.complete_rereview(principal, project_id, request.notes)
+
+    @app.get("/projects/{project_id}/history")
+    def project_history(project_id: str, principal: Principal = Depends(current_principal)) -> list[dict]:
+        return lifecycle_service.history(principal, project_id)
 
     @app.post("/projects/{project_id}/deliverables", status_code=201)
     def add_project_deliverable(project_id: str, request: ProjectDeliverableInput,
@@ -269,9 +523,10 @@ def create_app(database_path: str | Path | None = None,
     @app.post("/projects/{project_id}/deliverable-files", status_code=201)
     def create_project_deliverable_file(project_id: str, title: str = Form(..., min_length=1, max_length=200),
             due_date: date | None = Form(default=None), file: UploadFile = File(...),
+            category: str = Form(default="TECHNICAL"), required: bool = Form(default=True),
             principal: Principal = Depends(current_principal)) -> dict:
         return project_service.create_deliverable_file(principal, project_id, title, due_date,
-                                                       file.file, file.filename)
+                                                       file.file, file.filename, category, required)
 
     @app.post("/project-deliverables/{deliverable_id}/versions", status_code=201)
     def upload_project_deliverable_version(deliverable_id: str, file: UploadFile = File(...),
