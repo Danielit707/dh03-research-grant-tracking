@@ -45,6 +45,18 @@ def share_document(client, auth, document_id):
     return response.json()
 
 
+def authorize_submission(client, auth, proposal_id, version_id):
+    for token in ("demo-finance-reviewer", "demo-academic-reviewer", "demo-ethics-reviewer"):
+        for review in client.get("/my-reviews", headers=auth(token)).json():
+            response = client.post(f"/proposal-reviews/{review['review_id']}/decision", headers=auth(token),
+                                   json={"decision": "APPROVED", "notes": "Synthetic departmental review"})
+            assert response.status_code == 200, response.text
+    response = client.post("/proposals/institutional-authorization", headers=auth("demo-coordinator"), json={
+        "proposal_id": proposal_id, "proposal_version_id": version_id, "notes": "Authorized for sponsor submission"
+    })
+    assert response.status_code == 201, response.text
+
+
 def test_partner_can_list_and_download_deliverable_shared_with_their_institution(
     client, auth, database, monkeypatch
 ):
@@ -303,6 +315,7 @@ def test_verified_award_becomes_project_deliverable_shared_only_with_partner(cli
     no_award = client.post("/projects/activate", headers=auth("demo-coordinator"), json={"proposal_id": proposal["id"]})
     assert no_award.status_code == 409
     verified_proposal = client.get(f"/proposals/{proposal['id']}", headers=auth("demo-coordinator")).json()
+    authorize_submission(client, auth, proposal["id"], verified_proposal["submitted_version_id"])
     sponsor_submission = client.post("/proposals/sponsor-submission", headers=auth("demo-coordinator"), json={
         "proposal_id": proposal["id"], "proposal_version_id": verified_proposal["submitted_version_id"],
         "external_reference": "SYN-CR03-001", "notes": "Synthetic sponsor submission",
@@ -373,6 +386,7 @@ def test_project_deliverable_has_independent_versions_and_explicit_partner_grant
                           headers=auth("demo-coordinator"), json={"status": "COMPLETE", "notes": "Synthetic review complete"})
     assert verified.status_code == 200, verified.text
     version_id = client.get(f"/proposals/{proposal['id']}", headers=auth("demo-coordinator")).json()["submitted_version_id"]
+    authorize_submission(client, auth, proposal["id"], version_id)
     sponsor_submission = client.post("/proposals/sponsor-submission", headers=auth("demo-coordinator"), json={
         "proposal_id": proposal["id"], "proposal_version_id": version_id,
         "external_reference": "SYN-CR03-002", "notes": "Synthetic sponsor submission",

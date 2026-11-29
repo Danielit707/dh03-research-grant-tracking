@@ -78,6 +78,20 @@ class Database:
             connection.executescript(partner_schema.read_text(encoding="utf-8"))
             lifecycle_schema = Path(__file__).with_name("lifecycle_schema.sql")
             connection.executescript(lifecycle_schema.read_text(encoding="utf-8"))
+            review_columns = {row["name"] for row in connection.execute("PRAGMA table_info(proposal_review_steps)")}
+            if "assigned_to" not in review_columns:
+                connection.execute("ALTER TABLE proposal_review_steps ADD COLUMN assigned_to TEXT REFERENCES users(id)")
+            connection.execute("""UPDATE proposal_review_steps
+                SET assigned_to = COALESCE(assigned_to, reviewed_by,
+                    (SELECT a.user_id FROM institutional_role_assignments a
+                     JOIN users u ON u.id=a.user_id AND u.active=1
+                     WHERE a.role=proposal_review_steps.assigned_role
+                       AND a.role=(SELECT effective.role FROM institutional_role_assignments effective
+                                   WHERE effective.user_id=a.user_id
+                                   ORDER BY effective.is_primary DESC,effective.role LIMIT 1)
+                     ORDER BY a.is_primary DESC, a.assigned_at, a.user_id LIMIT 1))
+                WHERE assigned_to IS NULL""")
+            connection.execute("CREATE INDEX IF NOT EXISTS idx_review_assignee_queue ON proposal_review_steps(assigned_to,status,assigned_at)")
             deliverable_columns = {row["name"] for row in connection.execute("PRAGMA table_info(project_deliverable_records)")}
             if "review_status" not in deliverable_columns:
                 connection.execute("ALTER TABLE project_deliverable_records ADD COLUMN review_status TEXT NOT NULL DEFAULT 'PENDING' CHECK (review_status IN ('PENDING','ACCEPTED','REJECTED'))")

@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS proposal_review_steps (
     proposal_version_id TEXT NOT NULL REFERENCES proposal_versions(id),
     review_type TEXT NOT NULL CHECK (review_type IN ('FINANCE','ACADEMIC','ETHICS')),
     assigned_role TEXT NOT NULL,
+    assigned_to TEXT REFERENCES users(id),
     status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REJECTED','CHANGES_REQUIRED')),
     notes TEXT NOT NULL DEFAULT '',
     assigned_at TEXT NOT NULL,
@@ -33,6 +34,17 @@ CREATE TABLE IF NOT EXISTS proposal_submission_events (
     notes TEXT NOT NULL DEFAULT '',
     recorded_by TEXT NOT NULL REFERENCES users(id),
     submitted_at TEXT NOT NULL
+);
+
+-- Institutional authorization is a separate, version-scoped gate before sponsor submission.
+CREATE TABLE IF NOT EXISTS proposal_institutional_authorizations (
+    id TEXT PRIMARY KEY,
+    proposal_id TEXT NOT NULL REFERENCES proposals(id),
+    proposal_version_id TEXT NOT NULL REFERENCES proposal_versions(id),
+    authorized_by TEXT NOT NULL REFERENCES users(id),
+    authorized_at TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    UNIQUE (proposal_id, proposal_version_id)
 );
 
 CREATE TABLE IF NOT EXISTS sponsor_clarifications (
