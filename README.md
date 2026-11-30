@@ -18,15 +18,15 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 python -m src.seed
-.\test.ps1
-.\run.ps1
+powershell -ExecutionPolicy Bypass -File .\test.ps1
+powershell -ExecutionPolicy Bypass -File .\run.ps1
 ```
 
 All commands run from the extracted repository root. `src.seed` creates synthetic opportunities, demo users, and draft proposals in `data/dh03.sqlite3`; it does not require a local absolute path, external service, or real secret. `run.ps1` initializes/seeds again idempotently and starts the app at <http://127.0.0.1:8000/>. The API explorer is at <http://127.0.0.1:8000/docs>.
 
 The ready-to-submit archive is `dh03-research-grant-tracking-submission.zip`. It includes the source, documentation, tests, scripts, and evidence, while excluding Git internals, local databases, private uploads, and Python caches.
 
-If the machine's PowerShell policy blocks unsigned local scripts, do not change the machine policy for this demo. Run the test wrapper in a child process with `powershell -ExecutionPolicy Bypass -File .\test.ps1`, or use the equivalent direct commands `python -m src.seed`, `python -m pytest -q`, and `python -m uvicorn src.main:app --host 127.0.0.1 --port 8000`.
+If a command reports `No module named pytest`, install requirements with the active virtual environment's Python: `python -m pip install -r requirements.txt`, then verify with `python -m pytest --version`. If PowerShell blocks unsigned local scripts, do not change the machine policy; run both wrappers in child processes with the process-scoped bypass shown above. You can instead run `python -m pytest -q` and `python -m uvicorn src.main:app --host 127.0.0.1 --port 8000` directly.
 
 ## Synthetic test credentials
 
