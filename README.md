@@ -78,3 +78,5 @@ The focused automated walkthrough is `python -m pytest -q tests/test_partner_sha
 ## Scope and current limits
 
 Funded projects require a synthetic award decision tied to the exact submitted proposal version. Project deliverables have independent private PDF uploads and versions; partner grants target one version. The browser workspace is the primary demo surface; `/docs` exposes the API. The full DH-03 status by user story is in [capability-status.md](docs/architecture/capability-status.md). See [CR-03 impact analysis](docs/impact-analysis.md), [architecture traceability](docs/architecture/traceability.md), [partner-sharing design](docs/architecture/adr/AD-08-scoped-partner-document-sharing.md), and [known limitations](docs/evidence/known-limitations.md).
+
+LINK TO THE VIDEO: https://drive.google.com/drive/folders/1TWOhc5l0skZIdF_YN_CRmtlsNgw3pnfd?usp=sharing
