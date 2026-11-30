@@ -47,8 +47,8 @@ def test_opportunity_catalog_uses_only_the_standard_proposal_documents(client):
     counts = {item["required_document_count"] for item in opportunities}
     assert min(counts) == 3
     assert max(counts) == 4
-    expected = {"Propuesta técnica", "Documentos administrativos", "Presupuesto"}
-    conditional = {"Ética y compliance", "Revisión de compromisos académicos"}
+    expected = {"Technical Proposal", "Administrative Documents", "Budget"}
+    conditional = {"Ethics and Compliance", "Academic Commitments Review"}
     assert all(expected.issubset({doc["name"] for doc in item["documents"]}) for item in opportunities)
     assert all(
         ({doc["name"] for doc in item["documents"]} - expected).issubset(conditional)
@@ -56,8 +56,8 @@ def test_opportunity_catalog_uses_only_the_standard_proposal_documents(client):
     )
     assert all(all(doc["required"] for doc in item["documents"]) for item in opportunities)
     by_id = {item["id"]: item for item in opportunities}
-    assert "Ética y compliance" in {doc["name"] for doc in by_id["opp-biomedical"]["documents"]}
-    assert "Revisión de compromisos académicos" in {
+    assert "Ethics and Compliance" in {doc["name"] for doc in by_id["opp-biomedical"]["documents"]}
+    assert "Academic Commitments Review" in {
         doc["name"] for doc in by_id["opp-equipment"]["documents"]
     }
     assert all(item["description"] for item in opportunities)
@@ -145,7 +145,7 @@ def test_changes_required_returns_same_proposal_to_pi_for_revision_and_resubmiss
     assert returned["status"] == "DRAFT"
     assert returned["submitted_version_id"] is None
 
-    budget = next(item for item in requirements if item["name"] == "Presupuesto")
+    budget = next(item for item in requirements if item["name"] == "Budget")
     revision = client.post(
         f"/proposals/{proposal_id}/documents/{budget['requirement_id']}",
         headers=auth(), files={"file": ("revised-budget.pdf", PDF_BYTES, "application/pdf")},
@@ -378,7 +378,7 @@ def test_complete_verification_locks_proposal_and_records_correction_history(cli
         },
     )
     assert correction.status_code == 200
-    budget = next(item for item in requirements if item["name"] == "Presupuesto")
+    budget = next(item for item in requirements if item["name"] == "Budget")
     assert client.post(
         f"/proposals/{proposal_id}/documents/{budget['requirement_id']}",
         headers=auth(),
@@ -418,12 +418,12 @@ def test_complete_verification_locks_proposal_and_records_correction_history(cli
     assert correction_event["details"]["notes"] == "Reemplaza el presupuesto con la versión firmada."
     assert correction_event["details"]["reason"]
     assert {item["name"] for item in correction_event["details"]["documents"]} >= {
-        "Presupuesto", "Propuesta técnica", "Documentos administrativos"
+        "Budget", "Technical Proposal", "Administrative Documents"
     }
     upload_event = next(
         event for event in reversed(events)
         if event["event_type"] == "proposal.document_uploaded"
-        and event["details"].get("requirement_name") == "Presupuesto"
+        and event["details"].get("requirement_name") == "Budget"
     )
     assert upload_event["details"]["filename"] == "budget-signed.pdf"
     assert upload_event["details"]["previous_version"] == 1

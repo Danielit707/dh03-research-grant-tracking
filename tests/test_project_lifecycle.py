@@ -11,7 +11,7 @@ def test_both_browser_workspaces_serve_without_missing_static_assets(client):
     home = client.get("/")
     workspace = client.get("/workspace")
     assert home.status_code == 200 and "Research Project and Grant Tracking System" in home.text
-    assert workspace.status_code == 200 and "Seguimiento de proyectos" in workspace.text
+    assert workspace.status_code == 200 and "Project Tracking" in workspace.text
     assert "/assets/fonts/" not in home.text and "/assets/fonts/" not in workspace.text
 
 
@@ -192,7 +192,7 @@ def test_finance_review_is_version_scoped_and_gates_sponsor_decision(client, aut
     assert any(item["kind"] == "PENDING_REVIEW" and item["proposal_id"] == proposal["id"]
                for item in finance_notices.json())
     review_id = finance_queue.json()[0]["review_id"]
-    assert finance_queue.json()[0]["document"]["requirement_name"] == "Presupuesto"
+    assert finance_queue.json()[0]["document"]["requirement_name"] == "Budget"
     review_document = client.get(f"/proposal-reviews/{review_id}/document", headers=auth("demo-finance-reviewer"))
     assert review_document.status_code == 200
     wrong_role_document = client.get(f"/proposal-reviews/{review_id}/document", headers=auth("demo-academic-reviewer"))
@@ -203,6 +203,14 @@ def test_finance_review_is_version_scoped_and_gates_sponsor_decision(client, aut
     approved = client.post(f"/proposal-reviews/{review_id}/decision", headers=auth("demo-finance-reviewer"),
                            json={"decision": "APPROVED", "notes": "Budget totals verified"})
     assert approved.status_code == 200
+    reviewer_history = client.get("/my-reviews/history", headers=auth("demo-finance-reviewer"))
+    assert reviewer_history.status_code == 200
+    assert any(item["proposal_id"] == proposal["id"] and item["review_type"] == "FINANCE"
+               and item["status"] == "APPROVED" and item["reviewed_by"] == "user-finance-reviewer"
+               and item["notes"] == "Budget totals verified" for item in reviewer_history.json())
+    other_history = client.get("/my-reviews/history", headers=auth("demo-academic-reviewer"))
+    assert other_history.status_code == 200
+    assert all(item["proposal_id"] != proposal["id"] for item in other_history.json())
     missing_authorization = client.post("/proposals/sponsor-submission", headers=auth("demo-coordinator"), json={
         "proposal_id": proposal["id"], "proposal_version_id": version_id
     })
@@ -222,10 +230,20 @@ def test_finance_review_is_version_scoped_and_gates_sponsor_decision(client, aut
         "proposal_id": proposal["id"], "proposal_version_id": version_id
     })
     assert sponsor_submission.status_code == 201
+    duplicate_submission = client.post("/proposals/sponsor-submission", headers=auth("demo-coordinator"), json={
+        "proposal_id": proposal["id"], "proposal_version_id": version_id
+    })
+    assert duplicate_submission.status_code == 409
+    assert duplicate_submission.json()["error"]["code"] == "sponsor_submission_already_recorded"
     sponsor_decision = client.post("/proposals/sponsor-decision", headers=auth("demo-coordinator"), json={
-        "proposal_id": proposal["id"], "proposal_version_id": version_id, "outcome": "AWARDED"
+        "proposal_id": proposal["id"], "proposal_version_id": version_id, "outcome": "AWARDED", "notes": "Approved"
     })
     assert sponsor_decision.status_code == 201
+    duplicate_decision = client.post("/proposals/sponsor-decision", headers=auth("demo-coordinator"), json={
+        "proposal_id": proposal["id"], "proposal_version_id": version_id, "outcome": "AWARDED", "notes": "Approved"
+    })
+    assert duplicate_decision.status_code == 409
+    assert duplicate_decision.json()["error"]["code"] == "sponsor_decision_already_recorded"
 
 
 def test_departmental_reviews_are_not_available_until_office_verifies_documents(client, auth):

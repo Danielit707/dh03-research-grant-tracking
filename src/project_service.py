@@ -90,11 +90,17 @@ class ProjectService:
                 raise DomainError("sponsor_submission_required", "Record the external sponsor submission for this version before its decision", 409)
             if connection.execute("SELECT 1 FROM funded_projects WHERE proposal_id=?", (proposal_id,)).fetchone():
                 raise DomainError("project_already_active", "Sponsor decisions cannot change after project activation", 409)
+            clean_notes = notes.strip()
+            latest = connection.execute("""SELECT outcome,notes FROM sponsor_decisions
+                WHERE proposal_id=? AND proposal_version_id=? ORDER BY recorded_at DESC,rowid DESC LIMIT 1""",
+                (proposal_id, proposal_version_id)).fetchone()
+            if latest and latest["outcome"] == outcome and latest["notes"].strip() == clean_notes:
+                raise DomainError("sponsor_decision_already_recorded", "This sponsor decision is already recorded", 409)
             decision_id = str(uuid.uuid4())
             connection.execute("""INSERT INTO sponsor_decisions
                 (id, proposal_id, proposal_version_id, outcome, notes, recorded_by, recorded_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (decision_id, proposal_id, proposal_version_id, outcome, notes.strip(), principal.id, now))
+                (decision_id, proposal_id, proposal_version_id, outcome, clean_notes, principal.id, now))
             ProposalService._audit(connection, principal.id, "sponsor.decision_recorded", proposal_id,
                                    {"decision_id": decision_id, "proposal_version_id": proposal_version_id,
                                     "outcome": outcome, "notes": notes.strip()}, now)
@@ -120,6 +126,9 @@ class ProjectService:
             authorized = connection.execute("SELECT 1 FROM proposal_institutional_authorizations WHERE proposal_id=? AND proposal_version_id=?", (proposal_id, proposal_version_id)).fetchone()
             if authorized is None:
                 raise DomainError("institutional_authorization_required", "Record institutional authorization before sponsor submission", 409)
+            if connection.execute("SELECT 1 FROM proposal_submission_events WHERE proposal_id=? AND proposal_version_id=? LIMIT 1",
+                                  (proposal_id, proposal_version_id)).fetchone():
+                raise DomainError("sponsor_submission_already_recorded", "This proposal version was already submitted to the sponsor", 409)
             connection.execute("""INSERT INTO proposal_submission_events
                 (id,proposal_id,proposal_version_id,sponsor,external_reference,notes,recorded_by,submitted_at)
                 VALUES (?,?,?,?,?,?,?,?)""", (event_id,proposal_id,proposal_version_id,proposal["sponsor"],
@@ -138,6 +147,16 @@ class ProjectService:
             from .identity import require_membership
             require_membership(connection,proposal_id,principal)
             return [dict(r) for r in connection.execute("SELECT * FROM proposal_submission_events WHERE proposal_id=? ORDER BY submitted_at",(proposal_id,)).fetchall()]
+
+    def list_sponsor_decisions(self, principal: Principal, proposal_id: str) -> list[dict]:
+        require_role(principal, "PI", "RESEARCH_OFFICE_COORDINATOR")
+        with self.database.read() as connection:
+            if connection.execute("SELECT 1 FROM proposals WHERE id=?", (proposal_id,)).fetchone() is None:
+                raise DomainError("proposal_not_found", "Proposal was not found", 404)
+            from .identity import require_membership
+            require_membership(connection, proposal_id, principal)
+            return [dict(row) for row in connection.execute("""SELECT * FROM sponsor_decisions
+                WHERE proposal_id=? ORDER BY recorded_at,rowid""", (proposal_id,)).fetchall()]
 
     def record_clarification(self, principal: Principal, proposal_id: str, proposal_version_id: str,
                              question: str, due_date: date | None = None) -> dict:

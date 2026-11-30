@@ -411,7 +411,7 @@ class ProposalService:
                      "previous_version": previous_document["version"] if previous_document else None,
                      "version": version, "sha256": staged.content_sha256,
                      "size_bytes": staged.size_bytes,
-                     "reason": "Nueva versión de documento" if previous_document else "Primera carga del documento",
+                     "reason": "New document version" if previous_document else "Initial document upload",
                      "documents": self._latest_documents(connection, proposal_id)}, now,
                 )
                 return {
@@ -533,11 +533,11 @@ class ProposalService:
                     "previous_notes": previous["notes"] if previous else "",
                     "due_date": effective_due_date,
                     "reason": notes.strip() or (
-                        "Documentación verificada; la propuesta queda congelada"
+                        "Documents verified; the proposal is locked"
                         if status == "COMPLETE" else
-                        "Se solicita corrección documental"
+                        "Document correction requested"
                         if status == "CHANGES_REQUIRED" else
-                        "Seguimiento de verificación documental"
+                        "Document verification follow-up"
                     ),
                     "documents": document_manifest,
                 },
@@ -629,9 +629,9 @@ class ProposalService:
                         "proposal_id": row["proposal_id"], "title": row["title"],
                         "status": row["status"], "due_date": row["due_date"],
                         "days_remaining": days,
-                        "message": "Plazo vencido" if days < 0 else
-                                   "El plazo vence hoy" if days == 0 else
-                                   f"Verificación documental pendiente: {days} días",
+                        "message": "Deadline overdue" if days < 0 else
+                                   "Deadline is today" if days == 0 else
+                                   f"Document verification due in {days} days",
                     })
             clarification_rows = connection.execute("""SELECT c.id AS clarification_id,c.proposal_id,
                 p.title,c.question,c.due_date FROM sponsor_clarifications c
@@ -677,50 +677,50 @@ class ProposalService:
                 if principal.role == "PI":
                     if item["status"] == "DRAFT":
                         count = item["missing_documents"]
-                        message = (f"Faltan {count} documentos obligatorios para enviar la propuesta."
-                                   if count else "El borrador está listo para enviarse a revisión.")
+                        message = (f"{count} required document(s) are missing before the proposal can be submitted."
+                                   if count else "The draft is ready to submit for review.")
                         notices.append({"kind": "PROPOSAL_ACTION", "proposal_id": item["proposal_id"],
-                                        "title": item["title"] or "Borrador sin título", "message": message,
+                                        "title": item["title"] or "Untitled draft", "message": message,
                                         "action_required": bool(count)})
                     elif item["status"] == "SUBMITTED":
                         notices.append({"kind": "PROPOSAL_STATUS", "proposal_id": item["proposal_id"],
-                                        "title": item["title"] or "Propuesta", "message": "La oficina está revisando la documentación.",
+                                        "title": item["title"] or "Proposal", "message": "The office is reviewing the documents.",
                                         "action_required": False})
                     elif item["status"] == "VERIFIED":
                         if item["open_reviews"]:
-                            message = "Las áreas institucionales aún tienen revisiones pendientes."
+                            message = "Institutional reviewers still have pending reviews."
                         elif not item["authorized"]:
-                            message = "Documentos verificados; falta la autorización institucional."
+                            message = "Documents are verified; institutional authorization is still required."
                         elif not item["sponsor_submitted"]:
-                            message = "Propuesta autorizada; falta registrar el envío al sponsor."
+                            message = "Proposal authorized; sponsor submission must be recorded."
                         elif item["sponsor_outcome"] is None:
-                            message = "La propuesta se envió al sponsor; falta su decisión."
+                            message = "The proposal was submitted to the sponsor; a decision is pending."
                         elif item["sponsor_outcome"] == "AWARDED" and not item["project_active"]:
-                            message = "Financiación confirmada; coordinación debe activar el proyecto."
+                            message = "Funding confirmed; the coordinator must activate the project."
                         else:
                             continue
                         notices.append({"kind": "PROPOSAL_STATUS", "proposal_id": item["proposal_id"],
-                                        "title": item["title"] or "Propuesta", "message": message,
+                                        "title": item["title"] or "Proposal", "message": message,
                                         "action_required": False})
                 elif item["status"] == "SUBMITTED" and item["verification_status"] != "COMPLETE":
                     notices.append({"kind": "PROPOSAL_ACTION", "proposal_id": item["proposal_id"],
-                                    "title": item["title"] or "Propuesta", "message": "Revisar documentos y fijar el plazo interno.",
+                                    "title": item["title"] or "Proposal", "message": "Review documents and set the internal deadline.",
                                     "action_required": True})
                 elif item["status"] == "VERIFIED":
                     if item["open_reviews"]:
-                        message = f"Quedan {item['open_reviews']} revisiones institucionales pendientes."
+                        message = f"There are {item['open_reviews']} pending institutional reviews."
                     elif not item["authorized"]:
-                        message = "Registrar la autorización institucional de la versión verificada."
+                        message = "Record institutional authorization for the verified version."
                     elif not item["sponsor_submitted"]:
-                        message = "Registrar el envío de la propuesta al sponsor."
+                        message = "Record the proposal submission to the sponsor."
                     elif item["sponsor_outcome"] is None:
-                        message = "Registrar la respuesta recibida del sponsor."
+                        message = "Record the sponsor's response."
                     elif item["sponsor_outcome"] == "AWARDED" and not item["project_active"]:
-                        message = "Activar el proyecto financiado."
+                        message = "Activate the funded project."
                     else:
                         continue
                     notices.append({"kind": "PROPOSAL_ACTION", "proposal_id": item["proposal_id"],
-                                    "title": item["title"] or "Propuesta", "message": message,
+                                    "title": item["title"] or "Proposal", "message": message,
                                     "action_required": not item["open_reviews"] and
                                         (not item["authorized"] or not item["sponsor_submitted"] or
                                          (item["sponsor_outcome"] == "AWARDED" and not item["project_active"]))})
@@ -741,18 +741,18 @@ class ProposalService:
                     'sponsor.clarification_responded')
                 ORDER BY a.occurred_at DESC,a.id DESC LIMIT ?""", (principal.id, limit)).fetchall()
             labels = {
-                "proposal.submitted": "La propuesta fue enviada a revisión institucional.",
-                "proposal.coordinator_assigned": "Se asignó coordinación a la propuesta.",
-                "documents.verification_updated": "Se actualizó la verificación documental.",
-                "proposal.review_decided": "Un área institucional registró una decisión.",
-                "proposal.institutionally_authorized": "Se registró la autorización institucional.",
-                "proposal.sponsor_submitted": "Se registró el envío al sponsor.",
-                "sponsor.decision_recorded": "Se registró la decisión del sponsor.",
-                "sponsor.clarification_recorded": "El sponsor solicitó una aclaración.",
-                "sponsor.clarification_responded": "Se registró la respuesta a una aclaración del sponsor.",
+                "proposal.submitted": "The proposal was submitted for institutional review.",
+                "proposal.coordinator_assigned": "A coordinator was assigned to the proposal.",
+                "documents.verification_updated": "Document verification was updated.",
+                "proposal.review_decided": "An institutional reviewer recorded a decision.",
+                "proposal.institutionally_authorized": "Institutional authorization was recorded.",
+                "proposal.sponsor_submitted": "Sponsor submission was recorded.",
+                "sponsor.decision_recorded": "The sponsor decision was recorded.",
+                "sponsor.clarification_recorded": "The sponsor requested clarification.",
+                "sponsor.clarification_responded": "A response to sponsor clarification was recorded.",
             }
             return [{"kind": "PROPOSAL_ACTIVITY", "proposal_id": row["proposal_id"],
-                     "title": row["title"] or "Propuesta", "event_type": row["event_type"],
+                     "title": row["title"] or "Proposal", "event_type": row["event_type"],
                      "occurred_at": row["occurred_at"], "message": labels[row["event_type"]]}
                     for row in rows]
 
@@ -895,7 +895,7 @@ class ProposalService:
                     "fields": sorted(updates),
                     "changes": field_changes,
                     "version": new_version,
-                    "reason": "El investigador actualizó los datos de la propuesta",
+                    "reason": "The researcher updated the proposal details",
                     "documents": self._latest_documents(connection, proposal_id),
                 },
                 now,
@@ -1007,7 +1007,7 @@ class ProposalService:
                 "proposal.submitted",
                 proposal_id,
                 {"version_id": version_id, "content_hash": content_hash,
-                 "reason": "La propuesta se envió a revisión de la oficina con estos documentos",
+                 "reason": "The proposal was submitted for office review with these documents",
                  "documents": document_manifest},
                 now,
             )
@@ -1079,6 +1079,18 @@ class ProposalService:
                 review["document"] = matching
                 reviews.append(review)
             return reviews
+
+    def list_my_review_history(self, principal: Principal) -> list[dict[str, Any]]:
+        """Return completed decisions made by this reviewer, scoped to their assignments."""
+        require_role(principal, "FINANCE_REPRESENTATIVE", "DEPARTMENT_APPROVER", "COMPLIANCE_REPRESENTATIVE")
+        with self.database.read() as connection:
+            rows = connection.execute("""SELECT r.id AS review_id,r.proposal_id,r.proposal_version_id,
+                r.review_type,r.assigned_role,r.status,r.notes,r.assigned_at,r.reviewed_by,r.reviewed_at,
+                p.title,p.sponsor
+                FROM proposal_review_steps r JOIN proposals p ON p.id=r.proposal_id
+                WHERE r.assigned_role=? AND r.assigned_to=? AND r.status!='PENDING'
+                ORDER BY r.reviewed_at DESC,r.assigned_at DESC""", (principal.role, principal.id)).fetchall()
+            return [dict(row) for row in rows]
 
     def get_review_document_download(self, principal: Principal, review_id: str):
         require_role(principal, "FINANCE_REPRESENTATIVE", "DEPARTMENT_APPROVER", "COMPLIANCE_REPRESENTATIVE")

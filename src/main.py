@@ -359,8 +359,8 @@ def create_app(database_path: str | Path | None = None,
             notices.extend(service.list_recent_proposal_activity(principal))
             if principal.role == "RESEARCH_OFFICE_COORDINATOR":
                 notices.extend({"kind": "PROPOSAL_ACTION", "proposal_id": item["id"],
-                                "title": item["title"] or "Propuesta", "action_required": True,
-                                "message": "Asignar coordinación y revisar la propuesta enviada."}
+                                "title": item["title"] or "Proposal", "action_required": True,
+                                "message": "Assign a coordinator and review the submitted proposal."}
                                for item in service.list_unassigned_proposals(principal))
         elif principal.role in {"FINANCE_REPRESENTATIVE", "DEPARTMENT_APPROVER", "COMPLIANCE_REPRESENTATIVE"}:
             notices.extend([{**item, "kind": "PENDING_REVIEW"} for item in service.list_my_reviews(principal)])
@@ -400,6 +400,10 @@ def create_app(database_path: str | Path | None = None,
     @app.get("/my-reviews")
     def list_my_reviews(principal: Principal = Depends(current_principal)) -> list[dict]:
         return service.list_my_reviews(principal)
+
+    @app.get("/my-reviews/history")
+    def list_my_review_history(principal: Principal = Depends(current_principal)) -> list[dict]:
+        return service.list_my_review_history(principal)
 
     @app.post("/proposal-reviews/{review_id}/decision")
     def decide_proposal_review(review_id: str, request: ProposalReviewDecisionInput,
@@ -478,6 +482,10 @@ def create_app(database_path: str | Path | None = None,
     @app.get("/proposals/{proposal_id}/sponsor-events")
     def get_sponsor_events(proposal_id: str, principal: Principal = Depends(current_principal)) -> list[dict]:
         return project_service.list_sponsor_events(principal, proposal_id)
+
+    @app.get("/proposals/{proposal_id}/sponsor-decisions")
+    def get_sponsor_decisions(proposal_id: str, principal: Principal = Depends(current_principal)) -> list[dict]:
+        return project_service.list_sponsor_decisions(principal, proposal_id)
 
     @app.post("/proposals/{proposal_id}/clarifications", status_code=201)
     def record_sponsor_clarification(proposal_id: str, request: SponsorClarificationInput,

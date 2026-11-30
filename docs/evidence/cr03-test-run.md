@@ -1,5 +1,17 @@
 # CR-03 Reproducible Verification Record
 
+## Reviewer history, sponsor duplicate protection, and English UI update
+
+- **Date:** 2026-11-29 (America/Bogota)
+- **Author/operator:** Codex, local automated run
+- **Base commit:** `92f4b523f2580e33e5f9d956a923b8aba46e70a4` (worktree includes uncommitted changes)
+- **Source fingerprint:** `805fc6bc6bfa011fcd17b9a8757569733239f5c1423b95a0a3936c6ed52596fb` (23 sorted `.py`, `.sql`, and `.html` files; excludes `.git`, `.venv`, caches, and generated data)
+- **Environment:** Windows 11, PowerShell 5.1, Python 3.13, pytest, SQLite, local filesystem.
+- **Command:** `python -m pytest -q`
+- **Observed output:** **38 passed, 2 warnings in 66.94s**, exit code 0. Warnings are Starlette/httpx and AnyIO deprecations.
+- **Coverage added:** Reviewer history is scoped to the assigned reviewer and includes proposal, review area, decision, version, date, and notes. Repeated submission for one proposal version and an exact duplicate of the latest sponsor decision return HTTP 409; intentional changed sponsor outcomes remain supported.
+- **Interface/data update:** Main application screens, demo role names, seeded opportunity descriptions, and seeded document requirement names were translated to English.
+
 ## Audit rerun
 
 - **Date:** 2026-11-29 (America/Bogota)
