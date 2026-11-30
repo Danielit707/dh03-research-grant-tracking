@@ -437,3 +437,75 @@ def test_coordinator_can_scope_project_workspace_to_an_assigned_stakeholder(clie
     assert removed.status_code == 200
     revoked = client.get(f"/projects/{project_id}/dashboard", headers=auth("demo-project-stakeholder"))
     assert revoked.status_code == 403
+
+
+def test_reviewer_changes_required_returns_proposal_for_revision_and_new_version_review(client, auth):
+    proposal = client.post("/proposals", headers=auth(), json={
+        "opportunity_id": "opp-horizon-2027", "title": "Reviewer revision loop", "abstract": "Initial abstract",
+    }).json()
+    docs = client.get(f"/proposals/{proposal['id']}/documents", headers=auth()).json()
+    for doc in docs:
+        assert client.post(
+            f"/proposals/{proposal['id']}/documents/{doc['requirement_id']}",
+            headers=auth(),
+            files={"file": ("initial.pdf", PDF, "application/pdf")},
+        ).status_code == 201
+    assert client.post(f"/proposals/{proposal['id']}/submit", headers=auth(), json={"expected_version": 0}).status_code == 200
+    assert client.post(f"/proposals/{proposal['id']}/coordinator-assignment", headers=auth("demo-coordinator")).status_code == 201
+    assert client.put(
+        f"/proposals/{proposal['id']}/document-verification",
+        headers=auth("demo-coordinator"),
+        json={"status": "COMPLETE", "notes": "Documents complete"},
+    ).status_code == 200
+
+    first_queue = client.get("/my-reviews", headers=auth("demo-finance-reviewer")).json()
+    first_review = next(item for item in first_queue if item["proposal_id"] == proposal["id"])
+    first_version_id = first_review["proposal_version_id"]
+
+    returned = client.post(
+        f"/proposal-reviews/{first_review['review_id']}/decision",
+        headers=auth("demo-finance-reviewer"),
+        json={"decision": "CHANGES_REQUIRED", "notes": "Fix budget table"},
+    )
+    assert returned.status_code == 200, returned.text
+
+    updated = client.get(f"/proposals/{proposal['id']}", headers=auth()).json()
+    assert updated["status"] == "DRAFT"
+    assert updated["submitted_version_id"] is None
+    verification = client.get(f"/proposals/{proposal['id']}/document-verification", headers=auth()).json()
+    assert verification["status"] == "CHANGES_REQUIRED"
+    assert verification["notes"] == "Fix budget table"
+
+    budget_req = next(item for item in docs if item["name"] == "Budget")
+    revised = client.post(
+        f"/proposals/{proposal['id']}/documents/{budget_req['requirement_id']}",
+        headers=auth(),
+        files={"file": ("revised-budget.pdf", PDF + b" ", "application/pdf")},
+    )
+    assert revised.status_code == 201 and revised.json()["version"] == 2
+    assert client.post(
+        f"/proposals/{proposal['id']}/submit",
+        headers=auth(),
+        json={"expected_version": updated["version"]},
+    ).status_code == 200
+    assert client.put(
+        f"/proposals/{proposal['id']}/document-verification",
+        headers=auth("demo-coordinator"),
+        json={"status": "COMPLETE", "notes": "Revised documents verified"},
+    ).status_code == 200
+
+    second_queue = client.get("/my-reviews", headers=auth("demo-finance-reviewer")).json()
+    second_review = next(item for item in second_queue if item["proposal_id"] == proposal["id"])
+    assert second_review["review_id"] != first_review["review_id"]
+    assert second_review["proposal_version_id"] != first_version_id
+
+    approved = client.post(
+        f"/proposal-reviews/{second_review['review_id']}/decision",
+        headers=auth("demo-finance-reviewer"),
+        json={"decision": "APPROVED", "notes": "Revised budget approved"},
+    )
+    assert approved.status_code == 200, approved.text
+    history = client.get("/my-reviews/history", headers=auth("demo-finance-reviewer")).json()
+    statuses = {(item["proposal_version_id"], item["status"]) for item in history if item["proposal_id"] == proposal["id"]}
+    assert (first_version_id, "CHANGES_REQUIRED") in statuses
+    assert (second_review["proposal_version_id"], "APPROVED") in statuses

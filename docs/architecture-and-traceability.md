@@ -23,7 +23,7 @@ The browser UI exposes the open opportunity catalog, proposal creation from a se
 
 ## Deadline and document assumptions
 
-Opportunity submission deadlines come from the opportunity record. The coordinator fixes the internal verification deadline per proposal. The synthetic opportunities and dates are demonstration data only. Financial review, academic-unit review, conditional ethics/compliance handling, institutional authorization, and final sponsor submission remain later workflow stages to model; the existing `SUBMITTED` state represents a PI handoff to the office, not sponsor submission. Project duration will come from award terms when project activation is implemented; no universal duration is assumed.
+Opportunity submission deadlines come from the opportunity record. The coordinator fixes the internal verification deadline per proposal. The synthetic opportunities and dates are demonstration data only. In the initial E3 increment, `SUBMITTED` represented a PI handoff to the office while downstream reviews, authorization, sponsor submission, and project activation were later stages; those stages are now implemented in the current lifecycle workspace (see [capability status](architecture/capability-status.md) and [architecture traceability](architecture/traceability.md)). Project duration comes from award/project records rather than assuming a universal duration.
 
 Uploads accept `.pdf` filenames up to 10 MiB. The application checks filename controls/path components, file size, a `%PDF-` prefix, and `%%EOF` near the end; it calculates SHA-256 and returns files only as authorized downloads with attachment disposition and `nosniff`. These checks do not establish that a file is a valid or safe PDF. The prototype does not parse or execute PDF content and does not scan for malware. Local files are outside static assets but are not encrypted, backed up, or reconciled against database records.
 
@@ -35,7 +35,7 @@ Uploads accept `.pdf` filenames up to 10 MiB. The application checks filename co
 | AD-02 Identity and authorization | Demo bearer-token adapter resolves a stable subject to a database user. Role and proposal relationship checks are enforced server-side for metadata, upload, and download. |
 | AD-03 Traceability | Submission creates an append-only audit event and immutable proposal snapshot. Document uploads retain immutable versions, SHA-256 and uploader/time metadata; invalid file attempts by an authorized draft owner are audited. |
 | AD-04 Relational/file storage | SQLite persists business state and metadata. A local private filesystem adapter stores bytes for this demo; cloud object storage remains a deployment decision. |
-| AD-05 Proposal/project separation | Proposal lifecycle is modeled without a project table; funded-project activation remains deferred. |
+| AD-05 Proposal/project separation | In the initial E3 increment, proposals were modeled before adding project activation; funded-project activation and lifecycle tracking are now implemented in `src/project_service.py` and `src/project_lifecycle.py` while keeping `Proposal` and `FundedProject` distinct. |
 | AD-06 Notifications | Submission outbox row commits atomically with state transition. A delivery worker, retries, and email adapter are deferred. |
 | AD-07 Controlled transitions | Submission sends a complete `DRAFT` to office review; coordinator `CHANGES_REQUIRED` returns that same record to `DRAFT`; resubmission creates a newer immutable version; complete document verification moves it to terminal `VERIFIED`. Expected-version, state, and completeness checks reject invalid commands. |
 
@@ -46,17 +46,17 @@ Uploads accept `.pdf` filenames up to 10 MiB. The application checks filename co
 - SQLite and local file storage make the increment reproducible without external services; PostgreSQL and object storage remain deployment targets to evaluate.
 - Upload checks are defense in depth for a local demo, not malware detection or full PDF validation. Antivirus scanning, encryption, retention, backup, reconciliation, and production deployment controls remain future work.
 - Opportunity names, deadlines, sponsors, document requirements, user identities, and assignment workflow are synthetic data for demonstration.
-- Implemented proposal transitions are `DRAFT` â†’ `SUBMITTED` (office review) and, when the assigned coordinator requests corrections, `SUBMITTED` â†’ `DRAFT` â†’ `SUBMITTED` on the same proposal; accepted documents transition `SUBMITTED` â†’ terminal `VERIFIED`. Financial/academic approval, sponsor decisions, funded-project activation, project monitoring/change/closure, delivery of email notifications, and reporting are deferred.
+- Implemented proposal transitions include `DRAFT` → `SUBMITTED` (office review) and, when the assigned coordinator requests corrections, `SUBMITTED` → `DRAFT` → `SUBMITTED` on the same proposal; accepted documents transition `SUBMITTED` → `VERIFIED`, followed by role-scoped reviews, institutional authorization, sponsor submission, synthetic sponsor decisions, funded-project activation, monitoring/change control, and closure. Real email/SMS delivery and external sponsor/IdP integrations remain deferred.
 - Submission does not assert that institutional reviews or approvals have completed.
 
 ## Traceability
 
 | Requirement | Implemented behavior | Verification |
 | --- | --- | --- |
-| US-001â€“003 | Browse open opportunities and create a proposal from a selected opportunity; store PI ownership. | Opportunity catalog and create-flow integration tests. |
-| US-006â€“009 | Upload opportunity-specific required PDF documents as versioned records with hashes. | Upload validation, versioning and storage tests. |
+| US-001–003 | Browse open opportunities and create a proposal from a selected opportunity; store PI ownership. | Opportunity catalog and create-flow integration tests. |
+| US-006–009 | Upload opportunity-specific required PDF documents as versioned records with hashes. | Upload validation, versioning and storage tests. |
 | US-007, US-011 | Assigned coordinator records document-verification status, notes and deadline. | Role/membership checks and audit history. |
-| US-019â€“020 | Submit only a complete draft bound to its expected version. | Submission tests verify state, snapshot, audit and outbox; missing-file test verifies no transition. |
+| US-019–020 | Submit only a complete draft bound to its expected version. | Submission tests verify state, snapshot, audit and outbox; missing-file test verifies no transition. |
 | US-023, US-038 | Display status, verification deadline and upcoming/overdue notices. | Notices derive from persisted verification dates and membership. |
 | US-039â€“041 | Enforce role and relationship checks on proposal/document access. | Cross-PI access and coordinator assignment tests. |
 | US-044â€“045 | Persist append-only audit events for creation, assignment, upload, rejection and submission. | Integration tests inspect event actor/type/outcome. |

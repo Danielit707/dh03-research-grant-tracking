@@ -1145,6 +1145,19 @@ class ProposalService:
                 raise DomainError("review_already_decided", "This review has already been decided", 409)
             connection.execute("UPDATE proposal_review_steps SET status=?,notes=?,reviewed_by=?,reviewed_at=? WHERE id=?",
                                (decision, notes.strip(), principal.id, now, review_id))
+            if decision == "CHANGES_REQUIRED":
+                connection.execute(
+                    """UPDATE proposals SET status = 'DRAFT', submitted_version_id = NULL,
+                              updated_at = ? WHERE id = ? AND status = 'VERIFIED'""",
+                    (now, review["proposal_id"]),
+                )
+                review_notes = notes.strip() or f"{review['review_type'].title()} review requested changes"
+                connection.execute(
+                    """UPDATE document_verifications
+                       SET status = 'CHANGES_REQUIRED', notes = ?, updated_by = ?, updated_at = ?
+                       WHERE proposal_id = ?""",
+                    (review_notes, principal.id, now, review["proposal_id"]),
+                )
             self._audit(connection, principal.id, "proposal.review_decided", review["proposal_id"],
                         {"review_id": review_id, "review_type": review["review_type"],
                          "proposal_version_id": review["proposal_version_id"], "decision": decision,
